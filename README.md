@@ -32,15 +32,34 @@ Asli customer ka data isme nahi hai.
   Price aur timing owner ki settings se aata hai. Assistant apne mann se
   price nahi banata, ye mere liye sabse important tha.
 - **Lead scoring** — har lead hot/warm/cold hota hai. "Dard hai, urgent hai"
-  wala upar aata hai, bas price dekhne wala neeche.
+  wala upar aata hai, bas price dekhne wala neeche. Score ke peeche ki wajah
+  bhi lead kholne par dikhti hai. Ye simple rule hai, machine learning nahi,
+  aur dashboard par saaf likha bhi hai.
 - **Dedupe** — ek hi number se 24 ghante me dobara enquiry aaye to wahi lead
   update hota hai, duplicate nahi banta.
-- **Dashboard** — pipeline counts, search/filter, score badge, status change,
-  ek tap me WhatsApp follow-up, CSV export.
+- **Dashboard** — pipeline counts, search/filter/sort, score badge, status
+  (New → Contacted → Follow-up → Qualified → Converted/Lost), follow-up date
+  ke saath overdue nishan, internal notes, lead ki history, CSV export.
+  WhatsApp message ke ready template milte hain, bhejne se pehle edit kar
+  sakte ho — kuch bhi apne aap send nahi hota.
 - **Analytics** — conversion rate, sabse zyada poochi gayi service, pichhle
   7 din ke leads, aur pipeline me kitne rupaye ka kaam khada hai.
 - **Settings editor** — owner price badle to chatbot turant naya price bolta
-  hai. Embed code bhi dashboard se copy ho jata hai.
+  hai. Purane lead ka estimated value capture wale price par hi rehta hai,
+  history nahi badalti.
+- **Embed widget** — `/widget.js` asal me kaam karta hai. Dashboard se code
+  copy karke kisi bhi website me lagao, chat button aa jata hai. Widget apne
+  alag shadow-DOM box me chalta hai, host website ka design use bigaad nahi
+  sakta. `/widget-test` par ek nakli customer website par laga hua dekh
+  sakte ho.
+- **Free setup form** — landing page par "Request free setup / Book a demo"
+  form hai. Onboarding abhi manual hai, page par saaf likha hai. Request
+  demo leads se alag table me jati hai, dashboard me alag dikhti hai.
+- **Chat samajh** — "RCT kitne ka hai", "daant saaf karwana hai", Devanagari
+  sawal, do service ek saath ("cleaning aur whitening dono ka kitna"),
+  pichhle sawal ka follow-up ("kitna time lagega?") — sab chalta hai.
+  Jo service list me nahi, uska daam assistant nahi banata; discount, slot
+  aur payment ka vaada bhi nahi karta.
 - **Pricing aur ROI calculator** landing page par hai — ₹999 / ₹1,999 /
   ₹3,999 mahina. Ek extra customer aaya to mahina free, yahi hisaab hai.
 - **Optional Gemini fallback** — `GEMINI_API_KEY` daalo to khule sawalo ke
@@ -86,6 +105,12 @@ karke dobara chalao.
 | GET | `/api/businesses/{slug}/stats` | owner | analytics |
 | GET | `/api/businesses/{slug}/export.csv` | owner | CSV download |
 | PUT | `/api/businesses/{slug}/settings` | owner | naam/timing/price badlo |
+| PATCH | `/api/leads/{id}` | owner | status/notes/follow-up date |
+| GET | `/api/leads/{id}` | owner | lead detail + history |
+| POST | `/api/setup-enquiries` | – | free setup / demo request |
+| GET | `/api/setup-enquiries` | setup password | setup requests ki list |
+| GET | `/widget.js` | – | embed widget script |
+| GET | `/widget-test` | – | widget test page |
 
 Security ki taraf se: password PBKDF2 se hash hote hain, token HMAC-signed aur
 expiry wala hai, chat aur lead par rate limit hai, security headers lage hain,
@@ -99,17 +124,27 @@ pip install pytest httpx
 pytest -q
 ```
 
-15 tests hain: business isolation, login aur galat password, dusre business
-ka token reject hona, dedupe, scoring, rate limit, settings badalne par chat
-ka jawab badalna, analytics ke number, CSV, XSS aur length limit. GitHub par
-push karne se CI me bhi yahi tests chalte hain.
+31 tests hain: business isolation, login aur galat password, dusre business
+ka token reject hona, dedupe, scoring aur uski wajah, rate limit, settings
+badalne par chat ka jawab badalna, analytics ke number, CSV, XSS, length
+limit, service matching ("teeth whitening" par cleaning ka daam kabhi nahi),
+Hindi/Hinglish/Devanagari sawal, context follow-up, setup form, widget,
+lead CRM status/notes/follow-up, aur purane lead ka price freeze hona.
+GitHub par push karne se CI me bhi yahi tests chalte hain.
 
 ## Known limitations (sach wala hisaab)
 
 - **Payments nahi hai.** Pricing page hai, lekin Razorpay billing abhi jodna
   baki hai. Pehle customer haath se onboard karunga, phir billing lagaunga.
-- **Database SQLite hai.** Ek server ke liye theek hai. Zyada business aaye
-  to Postgres par jana padega, schema us hisaab se rakha hai.
+- **Database SQLite hai, aur Render free tier par file permanent nahi hai.**
+  Ye sabse important sach hai: Render ka free instance restart/redeploy par
+  disk saaf kar deta hai, matlab demo leads aur setup requests ud sakti
+  hain. Demo ke liye theek hai, asli customer ke liye nahi. Asli customer
+  aane se pehle Postgres par jana hoga — Neon ya Supabase ka free tier
+  shuruaat ke liye kaafi hai (abhi sign up nahi kiya hai, ye sirf plan hai).
+  Schema us hisaab se rakha hai: koi SQLite-only trick nahi use ki, sirf
+  connection layer badalna padega. Time database me UTC me rehta hai,
+  dashboard aur analytics India time (Asia/Kolkata) me dikhte hain.
 - **WhatsApp auto-reply nahi hai.** Abhi ek-tap follow-up link hai. WhatsApp
   Business API wala kaam baad ka hai, usme approval aur paisa dono lagta hai.
 - **Chat rule-based hai.** Price, timing, booking jaise sawalo me pakka hai.
