@@ -3,13 +3,19 @@
 FastAPI + SQLite. One deployment serves many businesses (slug based),
 each with its own services/prices, leads and owner login.
 Run: uvicorn backend.main:app --reload
+
+Timestamps are stored in UTC and reported in Asia/Kolkata, because the
+businesses using this are in India and "today's leads" must mean the
+Indian business day, not the UTC day.
 """
 import base64
 import csv
+import difflib
 import hashlib
 import hmac
 import io
 import json
+import logging
 import os
 import re
 import sqlite3
@@ -18,9 +24,11 @@ import urllib.request
 from collections import defaultdict, deque
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 from fastapi import FastAPI, Header, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
 from pydantic import BaseModel, Field, field_validator
 
@@ -28,19 +36,46 @@ ROOT = Path(__file__).resolve().parent.parent
 DB_PATH = Path(os.environ.get("LEADMITRA_DB", ROOT / "leadmitra.db"))
 SECRET = os.environ.get("LEADMITRA_SECRET", "dev-secret-change-in-production")
 DEMO_PASSWORD = os.environ.get("ADMIN_PASSWORD", "demo123")
+# Setup enquiries are for me (the product owner), not for business owners.
+# In production set LEADMITRA_SETUP_PASSWORD to something private; the
+# demo default only exists so the public demo dashboard can show the flow.
+SETUP_PASSWORD = os.environ.get("LEADMITRA_SETUP_PASSWORD", DEMO_PASSWORD)
 TOKEN_TTL = int(os.environ.get("TOKEN_TTL_SECONDS", "43200"))  # 12h
 RATE_CHAT = int(os.environ.get("LEADMITRA_RATE_CHAT", "30"))
 RATE_LEADS = int(os.environ.get("LEADMITRA_RATE_LEADS", "10"))
-VERSION = "2.0.0"
+VERSION = "2.1.0"
+IST = ZoneInfo("Asia/Kolkata")
+STATUSES = ("New", "Contacted", "Follow-up", "Qualified", "Converted", "Lost")
+
+logging.basicConfig(level=os.environ.get("LEADMITRA_LOG_LEVEL", "INFO"),
+                    format="%(asctime)s %(levelname)s %(name)s %(message)s")
+log = logging.getLogger("leadmitra")
 
 app = FastAPI(title="LeadMitra AI", version=VERSION)
+# The embed widget runs on the customer's own website, so the public
+# chat/lead/business endpoints must accept cross-origin calls. Owner
+# endpoints still need a token; rate limits guard the public ones.
+app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["GET", "POST"],
+                   allow_headers=["Content-Type"])
 
 
 def db() -> sqlite3.Connection:
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys=ON")
+    conn.execute("PRAGMA journal_mode=WAL")
     return conn
+
+
+def now_utc() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def to_ist(iso: str) -> datetime:
+    dt = datetime.fromisoformat(iso)
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(IST)
 
 
 def hash_password(password: str, salt: str) -> str:
@@ -98,26 +133,91 @@ def parse_services(raw: str) -> list[dict]:
     return out
 
 
-def score_lead(service: str, message: str, services: list[dict]) -> tuple[int, str]:
+def score_lead(service: str, message: str, services: list[dict]) -> tuple[int, str, list[str]]:
+    """Rule-based score with plain reasons the owner can read.
+
+    This is not machine learning and the dashboard never calls it that.
+    """
     price = next((s["price"] for s in services if s["name"].lower() == service.lower()), 0)
-    score = 10
+    score, reasons = 10, []
+    if service and service.lower() != "general enquiry":
+        reasons.append(f"Asked about a specific service ({service})")
     if price >= 10000:
-        score += 30
+        score += 30; reasons.append("High-value service")
     elif price >= 4000:
-        score += 20
+        score += 20; reasons.append("Mid/high-value service")
     elif price >= 1000:
         score += 10
     text = message.lower()
-    for kw, pts in [("urgent", 25), ("dard", 20), ("shaadi", 20), ("today", 15), ("aaj", 15),
-                    ("book", 15), ("appointment", 15), ("emi", 10), ("demo", 10),
-                    ("trial", 10), ("interview", 10), ("exam", 10)]:
+    for kw, pts, why in [
+            ("urgent", 25, "Said it is urgent"), ("dard", 20, "In pain / discomfort"),
+            ("shaadi", 20, "Wedding coming up"), ("today", 15, "Wants it today"),
+            ("aaj", 15, "Wants it today"), ("kal", 10, "Wants it tomorrow"),
+            ("book", 15, "Asked to book"), ("appointment", 15, "Asked for an appointment"),
+            ("slot", 10, "Asked for a slot"), ("emi", 10, "Asked about EMI/installments"),
+            ("installment", 10, "Asked about EMI/installments"),
+            ("demo", 10, "Asked for a demo class"), ("trial", 10, "Asked for a trial"),
+            ("interview", 10, "Interview coming up"), ("exam", 10, "Exam coming up"),
+            ("callback", 15, "Asked for a callback"), ("call karo", 15, "Asked for a callback")]:
         if kw in text:
             score += pts
+            if why not in reasons:
+                reasons.append(why)
     if len(message.strip()) >= 20:
-        score += 5
+        score += 5; reasons.append("Gave details in the message")
     score = min(score, 100)
     label = "hot" if score >= 55 else "warm" if score >= 35 else "cold"
-    return score, label
+    return score, label, reasons
+
+
+LEADS_DDL = """
+CREATE TABLE IF NOT EXISTS leads (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    business_id INTEGER NOT NULL REFERENCES businesses(id),
+    name TEXT NOT NULL,
+    phone TEXT NOT NULL,
+    service TEXT NOT NULL,
+    message TEXT DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'New'
+        CHECK (status IN ('New','Contacted','Follow-up','Qualified','Converted','Lost')),
+    score INTEGER NOT NULL DEFAULT 0,
+    score_label TEXT NOT NULL DEFAULT 'cold',
+    score_reasons TEXT NOT NULL DEFAULT '[]',
+    estimated_value INTEGER NOT NULL DEFAULT 0,
+    follow_up_date TEXT,
+    notes TEXT NOT NULL DEFAULT '',
+    source TEXT NOT NULL DEFAULT 'website-chat',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+)"""
+
+
+def _migrate(conn: sqlite3.Connection) -> None:
+    """Bring an older database forward without losing leads.
+
+    SQLite cannot widen a CHECK constraint, so a pre-2.1 leads table
+    (only New/Contacted/Converted/Lost) is rebuilt in place.
+    """
+    row = conn.execute(
+        "SELECT sql FROM sqlite_master WHERE type='table' AND name='leads'").fetchone()
+    if row and "Follow-up" not in row["sql"]:
+        log.info("Migrating leads table to 2.1 schema")
+        conn.executescript("""
+            ALTER TABLE leads RENAME TO leads_old;
+        """ + LEADS_DDL + """;
+            INSERT INTO leads(id,business_id,name,phone,service,message,status,score,
+                              score_label,source,created_at,updated_at)
+            SELECT id,business_id,name,phone,service,message,status,score,
+                   score_label,source,created_at,updated_at FROM leads_old;
+            DROP TABLE leads_old;
+        """)
+    cols = {r["name"] for r in conn.execute("PRAGMA table_info(leads)")}
+    for col, ddl in [("score_reasons", "TEXT NOT NULL DEFAULT '[]'"),
+                     ("estimated_value", "INTEGER NOT NULL DEFAULT 0"),
+                     ("follow_up_date", "TEXT"),
+                     ("notes", "TEXT NOT NULL DEFAULT ''")]:
+        if col not in cols:
+            conn.execute(f"ALTER TABLE leads ADD COLUMN {col} {ddl}")
 
 
 def init_db() -> None:
@@ -135,22 +235,7 @@ def init_db() -> None:
                 owner_password_hash TEXT NOT NULL,
                 created_at TEXT NOT NULL
             );
-            CREATE TABLE IF NOT EXISTS leads (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                business_id INTEGER NOT NULL REFERENCES businesses(id),
-                name TEXT NOT NULL,
-                phone TEXT NOT NULL,
-                service TEXT NOT NULL,
-                message TEXT DEFAULT '',
-                status TEXT NOT NULL DEFAULT 'New'
-                    CHECK (status IN ('New','Contacted','Converted','Lost')),
-                score INTEGER NOT NULL DEFAULT 0,
-                score_label TEXT NOT NULL DEFAULT 'cold',
-                source TEXT NOT NULL DEFAULT 'website-chat',
-                created_at TEXT NOT NULL,
-                updated_at TEXT NOT NULL
-            );
-            CREATE INDEX IF NOT EXISTS idx_leads_biz_phone ON leads(business_id, phone);
+            """ + LEADS_DDL + """;
             CREATE TABLE IF NOT EXISTS conversations (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 business_id INTEGER NOT NULL REFERENCES businesses(id),
@@ -159,9 +244,41 @@ def init_db() -> None:
                 intent TEXT NOT NULL,
                 created_at TEXT NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS lead_interactions (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                lead_id INTEGER NOT NULL REFERENCES leads(id),
+                kind TEXT NOT NULL,
+                detail TEXT NOT NULL DEFAULT '',
+                created_at TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS setup_enquiries (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL,
+                business_name TEXT NOT NULL,
+                category TEXT NOT NULL,
+                phone TEXT NOT NULL,
+                email TEXT NOT NULL DEFAULT '',
+                city TEXT NOT NULL DEFAULT '',
+                website TEXT NOT NULL DEFAULT '',
+                plan TEXT NOT NULL DEFAULT '',
+                preferred_time TEXT NOT NULL DEFAULT '',
+                requirements TEXT NOT NULL DEFAULT '',
+                kind TEXT NOT NULL DEFAULT 'setup',
+                status TEXT NOT NULL DEFAULT 'New',
+                created_at TEXT NOT NULL
+            );
             """
         )
-        now = datetime.now(timezone.utc)
+        _migrate(conn)
+        conn.executescript("""
+            CREATE INDEX IF NOT EXISTS idx_leads_biz_phone ON leads(business_id, phone);
+            CREATE INDEX IF NOT EXISTS idx_leads_biz_status ON leads(business_id, status);
+            CREATE INDEX IF NOT EXISTS idx_leads_biz_created ON leads(business_id, created_at);
+            CREATE INDEX IF NOT EXISTS idx_leads_followup ON leads(business_id, follow_up_date);
+            CREATE INDEX IF NOT EXISTS idx_conv_biz_created ON conversations(business_id, created_at);
+            CREATE INDEX IF NOT EXISTS idx_interactions_lead ON lead_interactions(lead_id, created_at);
+        """)
+        now = now_utc()
         for biz in SEED_BUSINESSES:
             cur = conn.execute(
                 "INSERT OR IGNORE INTO businesses(slug,name,category,timing,location,services,owner_password_hash,created_at)"
@@ -173,12 +290,14 @@ def init_db() -> None:
                 biz_id = cur.lastrowid
                 services = parse_services(biz["services"])
                 for name, phone, service, msg, status, days_ago in biz["leads"]:
-                    score, label = score_lead(service, msg, services)
+                    score, label, reasons = score_lead(service, msg, services)
+                    value = next((s["price"] for s in services if s["name"] == service), 0)
                     ts = (now - timedelta(days=days_ago)).isoformat()
                     conn.execute(
-                        "INSERT INTO leads(business_id,name,phone,service,message,status,score,score_label,created_at,updated_at)"
-                        " VALUES(?,?,?,?,?,?,?,?,?,?)",
-                        (biz_id, name, phone, service, msg, status, score, label, ts, ts),
+                        "INSERT INTO leads(business_id,name,phone,service,message,status,score,score_label,"
+                        "score_reasons,estimated_value,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
+                        (biz_id, name, phone, service, msg, status, score, label,
+                         json.dumps(reasons), value, ts, ts),
                     )
 
 
@@ -225,7 +344,7 @@ def require_owner(biz: dict, authorization: str | None, x_admin_password: str | 
         payload = verify_token(authorization[7:].strip())
         if payload and payload.get("bid") == biz["id"]:
             return
-        raise HTTPException(status_code=401, detail="Invalid or expired token")
+        raise HTTPException(status_code=401, detail="Session expired. Please log in again.")
     if x_admin_password and hmac.compare_digest(
             hash_password(x_admin_password, biz["slug"]), biz["owner_password_hash"]):
         return
@@ -271,6 +390,22 @@ async def validation_error(_request: Request, exc: RequestValidationError):
     return JSONResponse(status_code=422, content={"error": {"code": 422, "message": msg}})
 
 
+@app.exception_handler(Exception)
+async def unhandled_error(request: Request, exc: Exception):
+    log.exception("Unhandled error on %s", request.url.path)
+    return JSONResponse(status_code=500,
+                        content={"error": {"code": 500, "message": "Something went wrong. Please try again."}})
+
+
+def clean_phone(v: str) -> str:
+    digits = re.sub(r"\D", "", v)
+    if digits.startswith("91") and len(digits) == 12:
+        digits = digits[2:]
+    if not re.fullmatch(r"[6-9]\d{9}", digits):
+        raise ValueError("Enter a valid 10-digit Indian mobile number")
+    return digits
+
+
 class LoginIn(BaseModel):
     slug: str = Field(max_length=80)
     password: str = Field(max_length=128)
@@ -278,6 +413,9 @@ class LoginIn(BaseModel):
 
 class ChatIn(BaseModel):
     message: str = Field(min_length=1, max_length=500)
+    # Conversation context the client keeps between messages, e.g.
+    # {"last_service": "Root Canal"} so "kitna time lagega?" still works.
+    context: dict = Field(default_factory=dict)
 
 
 class LeadIn(BaseModel):
@@ -285,6 +423,7 @@ class LeadIn(BaseModel):
     phone: str = Field(max_length=20)
     service: str = Field(max_length=120)
     message: str = Field(default="", max_length=500)
+    source: str = Field(default="website-chat", max_length=40)
 
     @field_validator("name")
     @classmethod
@@ -297,16 +436,49 @@ class LeadIn(BaseModel):
     @field_validator("phone")
     @classmethod
     def phone_ok(cls, v: str) -> str:
-        digits = re.sub(r"\D", "", v)
-        if digits.startswith("91") and len(digits) == 12:
-            digits = digits[2:]
-        if not re.fullmatch(r"[6-9]\d{9}", digits):
-            raise ValueError("Enter a valid 10-digit Indian mobile number")
-        return digits
+        return clean_phone(v)
 
 
-class StatusIn(BaseModel):
-    status: str = Field(max_length=20)
+class LeadUpdateIn(BaseModel):
+    status: str | None = Field(default=None, max_length=20)
+    notes: str | None = Field(default=None, max_length=1000)
+    follow_up_date: str | None = Field(default=None, max_length=10)
+
+
+class SetupIn(BaseModel):
+    name: str = Field(max_length=80)
+    business_name: str = Field(max_length=120)
+    category: str = Field(max_length=80)
+    phone: str = Field(max_length=20)
+    email: str = Field(default="", max_length=120)
+    city: str = Field(default="", max_length=80)
+    website: str = Field(default="", max_length=200)
+    plan: str = Field(default="", max_length=40)
+    preferred_time: str = Field(default="", max_length=80)
+    requirements: str = Field(default="", max_length=1000)
+    kind: str = Field(default="setup", max_length=20)  # setup | demo | trial
+    consent: bool = False
+
+    @field_validator("phone")
+    @classmethod
+    def phone_ok(cls, v: str) -> str:
+        return clean_phone(v)
+
+    @field_validator("email")
+    @classmethod
+    def email_ok(cls, v: str) -> str:
+        v = v.strip()
+        if v and not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", v):
+            raise ValueError("Enter a valid email address")
+        return v
+
+    @field_validator("name", "business_name")
+    @classmethod
+    def text_ok(cls, v: str) -> str:
+        v = re.sub(r"[<>]", "", v).strip()
+        if len(v) < 2:
+            raise ValueError("This field is too short")
+        return v
 
 
 class SettingsIn(BaseModel):
@@ -316,7 +488,93 @@ class SettingsIn(BaseModel):
     services: str = Field(max_length=1000)
 
 
-HINDI_HINTS = ("kya", "hai", "chahiye", "kitna", "kab", "kahan", "mujhe", "karwana", "batao")
+# ---------------------------------------------------------------- chat engine
+# Customers write the way they speak: "RCT kitne ka hai", "daant saaf
+# karwana hai", "दांत साफ करवाने का कितना लगता है". Aliases map that
+# language to the owner's service list. Matching is phrase-first with
+# word boundaries, so a shared word ("teeth") can never pick the wrong
+# service — that bug sent "teeth whitening" customers the cleaning price.
+SERVICE_ALIASES = {
+    "teeth cleaning": ["daant saaf", "daant safai", "daanton ki safai", "teeth clean",
+                       "cleaning", "safai karwana", "दांत साफ", "दांतों की सफाई", "सफाई"],
+    "root canal": ["rct", "root canal treatment", "दांत की नस", "nas ka ilaaj"],
+    "braces": ["ब्रेसेस", "daant ke taar", "teeth alignment"],
+    "teeth whitening": ["whitening", "daant safed", "daant white", "दांत सफेद", "सफेद करवाना"],
+    "dental implant": ["implant", "इम्प्लांट", "permanent nakli daant"],
+    "haircut & styling": ["haircut", "hair cut", "baal katwana", "baal kaatna",
+                          "ladies haircut", "बाल कटवाना", "हेयरकट"],
+    "hair spa": ["बालों का स्पा", "hair treatment spa"],
+    "keratin treatment": ["keratin", "केराटिन"],
+    "bridal makeup": ["bridal", "dulhan makeup", "shaadi makeup", "दुल्हन मेकअप", "ब्राइडल"],
+    "manicure & pedicure": ["manicure", "pedicure", "mani pedi", "मैनीक्योर", "पैडीक्योर"],
+    "class 10 maths": ["class 10", "10th maths", "10th math", "dasvi", "maths", "math",
+                       "कक्षा 10", "गणित"],
+    "jee foundation": ["jee", "iit", "जेईई"],
+    "neet biology": ["neet", "नीट"],
+    "spoken english": ["english speaking", "angrezi bolna", "english seekhna", "स्पोकन इंग्लिश"],
+    "class 12 physics": ["class 12", "12th physics", "physics", "फिजिक्स"],
+}
+# Words that appear in several service names and must never decide alone.
+GENERIC_WORDS = {"teeth", "hair", "class", "treatment", "styling", "foundation",
+                 "biology", "english", "makeup", "service", "course"}
+
+HINDI_WORDS = {"kya", "hai", "hain", "chahiye", "kitna", "kitni", "kitne", "kab", "kahan",
+               "mujhe", "karwana", "karwani", "batao", "milega", "milegi", "lagega",
+               "hoga", "sakta", "sakti", "aap", "mera", "meri", "nahi", "aur", "bhi",
+               "karna", "dena", "do", "karo", "wala", "wali", "kaise", "kyu", "kyun",
+               "dete", "deti", "hoga", "milegi", "chahiye"}
+
+
+def normalize(text: str) -> str:
+    text = text.lower().replace("&", " and ")
+    text = re.sub(r"[^\w\s\u0900-\u097F]", " ", text)
+    return re.sub(r"\s+", " ", text).strip()
+
+
+def _phrase_in(phrase: str, text: str) -> bool:
+    return bool(re.search(r"(?<!\w)" + re.escape(phrase) + r"(?!\w)", text))
+
+
+def match_services(message: str, services: list[dict]) -> list[tuple[dict, int]]:
+    """Score every service against the message; best first.
+
+    Exact name phrase > alias phrase > all name words > one distinctive
+    word > close spelling. Shared words like "teeth" score nothing.
+    """
+    text = normalize(message)
+    tokens = set(text.split())
+    # Which words are distinctive to one service in this business?
+    word_owners: dict[str, int] = defaultdict(int)
+    for svc in services:
+        for w in set(normalize(svc["name"]).split()):
+            word_owners[w] += 1
+    scored = []
+    for svc in services:
+        name = normalize(svc["name"])
+        score = 0
+        if _phrase_in(name, text):
+            score = 100 + len(name)
+        else:
+            for alias in SERVICE_ALIASES.get(svc["name"].lower(), []):
+                if _phrase_in(normalize(alias), text):
+                    score = max(score, 90 + len(alias))
+            name_words = [w for w in name.split() if w != "and"]
+            if name_words and all(w in tokens for w in name_words):
+                score = max(score, 80)
+            for w in name_words:
+                if w in tokens and len(w) > 3 and w not in GENERIC_WORDS \
+                        and word_owners[w] == 1:
+                    score = max(score, 60)
+            if not score:  # spelling tolerance: "whitenng", "bridel"
+                for w in name_words:
+                    if len(w) >= 5 and w not in GENERIC_WORDS:
+                        for tok in tokens:
+                            if len(tok) >= 5 and difflib.SequenceMatcher(
+                                    None, w, tok).ratio() >= 0.84:
+                                score = max(score, 40)
+        if score:
+            scored.append((svc, score))
+    return sorted(scored, key=lambda x: -x[1])
 
 
 def inr(n: int) -> str:
@@ -334,7 +592,8 @@ def llm_fallback(biz: dict, message: str, hindi: bool) -> str | None:
         f"You are the friendly assistant for {biz['name']} ({biz['category']}) in {biz['location']}. "
         f"Timings: {biz['timing']}. Services: {services}. "
         f"Answer in {'Hindi (Roman script)' if hindi else 'English'} in under 60 words. "
-        f"Never invent prices or services. Customer: {message}"
+        f"Never invent prices, services, discounts or availability. "
+        f"Never give medical advice. Customer: {message}"
     )
     try:
         req = urllib.request.Request(
@@ -348,51 +607,256 @@ def llm_fallback(biz: dict, message: str, hindi: bool) -> str | None:
         return None
 
 
-def chat_reply(biz: dict, message: str) -> dict:
-    text = message.lower()
-    hindi = any(h in text for h in HINDI_HINTS) or bool(re.search(r"[\u0900-\u097F]", message))
+def chat_reply(biz: dict, message: str, context: dict | None = None) -> dict:
+    context = context or {}
+    raw = message.strip()
+    text = normalize(raw)
+    tokens = set(text.split())
+    devanagari = bool(re.search(r"[\u0900-\u097F]", raw))
+    hindi = devanagari or bool(tokens & HINDI_WORDS)
     services = parse_services(biz["services"])
+    last_service = next((s for s in services
+                         if s["name"].lower() == str(context.get("last_service", "")).lower()), None)
 
-    def pick(en: str, hi: str) -> str:
+    def pick(en: str, hi: str, dev: str | None = None) -> str:
+        if devanagari and dev:
+            return dev
         return hi if hindi else en
 
-    for svc in services:
-        if any(w in text for w in svc["name"].lower().split() if len(w) > 3):
-            return {"reply": pick(
-                f"{svc['name']} is {inr(svc['price'])}. Would you like to book? Share your name and mobile number and our team will call you back.",
-                f"{svc['name']} {inr(svc['price'])} hai. Booking karni hai? Naam aur mobile number bhej dijiye, team call kar legi."),
-                "intent": "service_price", "ask_lead": True}
-    if any(w in text for w in ("price", "cost", "charge", "kitna", "rate", "fees")):
-        listing = ", ".join(f"{s['name']} {inr(s['price'])}" for s in services)
-        return {"reply": pick("Our services: ", "Hamari services: ") + listing + ".",
-                "intent": "price_list", "ask_lead": False}
-    if any(w in text for w in ("time", "timing", "open", "kab", "hours", "sunday")):
-        return {"reply": pick(f"We are open {biz['timing']}.", f"Hum {biz['timing']} khule hain."),
-                "intent": "timing", "ask_lead": False}
-    if any(w in text for w in ("where", "location", "address", "kahan", "pata")):
-        return {"reply": pick(f"We are at {biz['location']}.", f"Hum {biz['location']} par hain."),
-                "intent": "location", "ask_lead": False}
-    if any(w in text for w in ("book", "appointment", "slot", "chahiye", "karwana", "visit", "demo", "trial")):
-        return {"reply": pick("Sure! Share your name, mobile number and the service you need — we will confirm on call.",
-                               "Bilkul! Naam, mobile number aur service bhej dijiye — call par confirm kar denge."),
-                "intent": "booking", "ask_lead": True}
-    if any(w in text for w in ("hi", "hello", "namaste", "hey")):
-        return {"reply": pick(
-            f"Hello! Welcome to {biz['name']}. Ask me about services, prices or timings — or type 'book'.",
-            f"Namaste! {biz['name']} me swagat hai. Service, price ya timing poochiye — ya 'book' likhiye."),
-            "intent": "greeting", "ask_lead": False}
-    llm = llm_fallback(biz, message, hindi)
+    def out(reply: str, intent: str, ask_lead: bool = False, service: dict | None = None,
+            suggestions: list[str] | None = None) -> dict:
+        svc = service or last_service
+        return {"reply": reply, "intent": intent, "ask_lead": ask_lead,
+                "service": service["name"] if service else None,
+                "suggestions": suggestions or [],
+                "context": {"last_service": svc["name"] if svc else None,
+                            "last_intent": intent}}
+
+    def has(*phrases: str) -> bool:
+        return any(_phrase_in(normalize(p), text) for p in phrases)
+
+    listing = ", ".join(f"{s['name']} {inr(s['price'])}" for s in services)
+    book_suggestions = [pick("I want to book", "Booking karni hai"),
+                        pick("What are your timings?", "Timing kya hai?")]
+
+    # Restart
+    if has("restart", "start again", "phir se shuru", "dobara shuru", "reset"):
+        return {"reply": pick(f"Sure, fresh start. Welcome to {biz['name']} — ask me about services, prices or timings.",
+                              f"Bilkul, nayi shuruaat. {biz['name']} me swagat hai — service, price ya timing poochiye."),
+                "intent": "restart", "ask_lead": False, "service": None,
+                "suggestions": [], "context": {"last_service": None, "last_intent": "restart"}}
+
+    # Human handoff — never pretend to be a person
+    if has("human", "doctor se baat", "insaan se baat", "owner se baat", "staff se baat",
+           "kisi se baat", "real person", "baat karni hai", "call me", "call karo",
+           "phone karo", "number do", "contact number", "मुझे डॉक्टर से बात करनी है"):
+        return out(pick("Of course. Share your name and mobile number below and our team will call you back.",
+                        "Bilkul. Neeche apna naam aur mobile number bhej dijiye, team aapko call kar legi.",
+                        "बिल्कुल। नीचे अपना नाम और मोबाइल नंबर भेज दीजिए, टीम आपको कॉल कर लेगी।"),
+                   "human_handoff", ask_lead=True, service=last_service)
+
+    # Medical advice guard: symptoms + "what should I do" is not ours to answer
+    if has("dawai", "medicine", "tablet", "sujan", "bleeding", "khoon", "infection") or \
+            (has("dard") and has("kya karu", "kya karun", "ilaaj", "theek hoga")):
+        return out(pick("I can't advise on treatment — the doctor needs to see it first. "
+                        "Share your number and we will call you to fix a visit.",
+                        "Ilaaj par main salah nahi de sakti — doctor ko pehle dekhna hoga. "
+                        "Number bhej dijiye, visit fix karne ke liye call karenge."),
+                   "medical_guard", ask_lead=True)
+
+    if has("party makeup"):
+        bridal = next((s for s in services if "bridal" in s["name"].lower()), None)
+        extra = (f" Bridal Makeup is {inr(bridal['price'])}." if bridal else "")
+        return out(pick(f"Party makeup isn't in our price list, so I won't quote it.{extra} "
+                        "Share your number and our team will confirm.",
+                        f"Party makeup hamari price list me nahi hai, isliye daam nahi bolungi.{extra} "
+                        "Number bhej dijiye, team confirm kar degi."),
+                   "out_of_scope", ask_lead=True, service=bridal)
+
+    matches = match_services(raw, services)
+    strong = [m for m in matches if m[1] >= 80]
+    wants_price = has("price", "cost", "charge", "charges", "kitna", "kitni", "kitne",
+                      "rate", "fees", "fee", "kharcha", "daam", "कितना", "कितनी", "फीस")
+    wants_book = has("book", "booking", "appointment", "slot", "karwana", "karwani",
+                     "chahiye", "visit", "aana hai", "aa sakta", "aa sakti", "बुक")
+
+    # Comparison / two services in one message: answer both, invent nothing
+    if len(strong) >= 2:
+        (a, _), (b, _) = strong[0], strong[1]
+        return out(pick(f"{a['name']} is {inr(a['price'])} and {b['name']} is {inr(b['price'])}. "
+                        f"Together that is {inr(a['price'] + b['price'])}. "
+                        "Which one would you like to book?",
+                        f"{a['name']} {inr(a['price'])} hai aur {b['name']} {inr(b['price'])}. "
+                        f"Dono mila ke {inr(a['price'] + b['price'])} hoga. "
+                        "Kaunsi booking karni hai?"),
+                   "comparison", ask_lead=True, service=a)
+
+    # One clear service
+    if matches and matches[0][1] >= 60 and (len(matches) == 1 or matches[0][1] - matches[1][1] >= 15):
+        svc = matches[0][0]
+        if wants_book and not wants_price:
+            return out(pick(f"Sure, {svc['name']} ({inr(svc['price'])}). Share your name and mobile "
+                            "number below — our team will call to confirm the time. "
+                            "I can't confirm a slot from here.",
+                            f"Bilkul, {svc['name']} ({inr(svc['price'])}). Neeche naam aur mobile number "
+                            "bhej dijiye — team call karke time confirm karegi. "
+                            "Slot main yahan se confirm nahi kar sakti."),
+                       "booking", ask_lead=True, service=svc)
+        return out(pick(f"{svc['name']} is {inr(svc['price'])}. Would you like to book? "
+                        "Share your name and mobile number and our team will call you back.",
+                        f"{svc['name']} {inr(svc['price'])} hai. Booking karni hai? Naam aur mobile "
+                        "number bhej dijiye, team call kar legi.",
+                        f"{svc['name']} {inr(svc['price'])} है। बुकिंग करनी है? नाम और मोबाइल नंबर "
+                        "भेज दीजिए, टीम कॉल कर लेगी।"),
+                   "service_price", ask_lead=True, service=svc, suggestions=book_suggestions)
+
+    # Ambiguous or low-confidence match: ask, don't guess a price
+    if matches and matches[0][1] >= 40:
+        names = [m[0]["name"] for m in matches[:2]]
+        if len(names) == 2:
+            return out(pick(f"Just to be sure — do you mean {names[0]} or {names[1]}?",
+                            f"Pakka kar lun — aapka matlab {names[0]} hai ya {names[1]}?"),
+                       "clarify", suggestions=names)
+        svc = matches[0][0]
+        return out(pick(f"Do you mean {svc['name']}? Tap below or type the service name.",
+                        f"Kya aapka matlab {svc['name']} hai? Neeche tap kijiye ya service ka naam likhiye."),
+                   "clarify", suggestions=[svc["name"]])
+
+    # Follow-ups that lean on context: "kitna time lagega?", "kal available hai?"
+    if has("kitna time", "time lagega", "time lagta", "duration", "kitni der"):
+        if last_service:
+            return out(pick(f"For {last_service['name']}, the exact time depends on your case — "
+                            "our team will confirm on call. Share your number below.",
+                            f"{last_service['name']} me kitna time lagega, ye aapke case par hai — "
+                            "team call par confirm kar degi. Neeche number bhej dijiye."),
+                       "followup_duration", ask_lead=True, service=last_service)
+        return out(pick("Which service do you mean? " + listing + ".",
+                        "Kaunsi service ke baare me? " + listing + "."),
+                   "clarify", suggestions=[s["name"] for s in services[:3]])
+    if not (has("appointment") and has("chahiye")) and \
+            (has("slot milega", "slot hai", "kal aa", "aaj aa", "kal ka", "aaj ka", "appointment milega") or \
+            (has("kal", "aaj", "tomorrow", "today") and has("hai", "milega", "possible", "available"))):
+        svc_note = f" for {last_service['name']}" if last_service else ""
+        return out(pick(f"I can't see live slots{svc_note}, so I won't promise one. "
+                        "Share your name and number — our team will call and confirm availability.",
+                        f"Live slot main nahi dekh sakti, isliye pakka wala jhooth nahi bolungi. "
+                        "Naam aur number bhej dijiye — team call karke availability confirm karegi."),
+                   "availability", ask_lead=True, service=last_service)
+    if wants_price and last_service and len(tokens) <= 4:
+        return out(pick(f"{last_service['name']} is {inr(last_service['price'])}.",
+                        f"{last_service['name']} {inr(last_service['price'])} hai."),
+                   "service_price", ask_lead=True, service=last_service)
+
+    # Discount / payment / installment: never invent a policy
+    if has("discount", "offer", "kam karo", "sasta", "छूट"):
+        return out(pick("I don't have a discount to offer from here, and I won't invent one. "
+                        "Share your number and our team will tell you the best they can do.",
+                        "Yahan se main discount nahi de sakti, aur bana ke bhi nahi bolungi. "
+                        "Number bhej dijiye, team best possible bata degi."),
+                   "discount", ask_lead=True, service=last_service)
+    if has("payment", "pay kaise", "upi", "card", "cash", "installment", "kist", "emi",
+           "भुगतान", "किस्त"):
+        return out(pick("Payment options are confirmed by our team on call — I don't want to "
+                        "promise something that isn't set up. Share your number below.",
+                        "Payment ke options team call par confirm karegi — jo setup hi nahi hai, "
+                        "uska vaada nahi karungi. Neeche number bhej dijiye."),
+                   "payment", ask_lead=True, service=last_service)
+    if has("home service", "ghar par", "ghar aa", "home visit"):
+        return out(pick("Home service isn't in our listed services, so I can't confirm it. "
+                        "Share your number and our team will check.",
+                        "Home service hamari list me nahi hai, isliye confirm nahi kar sakti. "
+                        "Number bhej dijiye, team check karke bata degi."),
+                   "out_of_scope", ask_lead=True)
+    if has("demo class", "demo milegi", "demo milega", "trial class", "free class"):
+        return out(pick("Demo class requests go to our team — share your name and number "
+                        "and they will call to fix a time.",
+                        "Demo class ke liye team ko bolna padega — naam aur number bhej dijiye, "
+                        "wo call karke time fix kar denge."),
+                   "demo_request", ask_lead=True, service=last_service)
+    if has("batch kab", "batch start", "admission", "join karna", "enroll"):
+        return out(pick(f"Batch and admission details change, so our team confirms them on call. "
+                        f"We are open {biz['timing']}. Share your number below.",
+                        f"Batch aur admission ki jaankari badalti rehti hai, team call par confirm "
+                        f"karti hai. Hum {biz['timing']} khule hain. Neeche number bhej dijiye."),
+                   "admission", ask_lead=True, service=last_service)
+
+    # Timings, with an honest Sunday answer based on the owner's timing text
+    if has("time", "timing", "timings", "open", "khula", "khule", "hours", "sunday",
+           "ravivaar", "kab khulta", "batch timing", "समय", "रविवार"):
+        sunday_asked = has("sunday", "ravivaar", "रविवार")
+        timing_l = biz["timing"].lower()
+        if sunday_asked and "all days" in timing_l:
+            return out(pick(f"Yes, we are open on Sunday too. Timings: {biz['timing']}.",
+                            f"Haan, Sunday ko bhi khula hai. Timing: {biz['timing']}."),
+                       "timing", suggestions=book_suggestions)
+        if sunday_asked and "mon" in timing_l:
+            return out(pick(f"We are closed on Sunday. Timings: {biz['timing']}.",
+                            f"Sunday ko band rehta hai. Timing: {biz['timing']}."),
+                       "timing", suggestions=book_suggestions)
+        return out(pick(f"We are open {biz['timing']}.", f"Hum {biz['timing']} khule hain.",
+                        f"हम {biz['timing']} खुले हैं।"),
+                   "timing", suggestions=book_suggestions)
+    if has("where", "location", "address", "kahan", "kaha", "pata", "कहाँ", "पता"):
+        return out(pick(f"We are at {biz['location']}.", f"Hum {biz['location']} par hain.",
+                        f"हम {biz['location']} पर हैं।"),
+                   "location", suggestions=book_suggestions)
+    if has("services", "service kya", "kya kya hai", "what do you provide", "menu",
+           "courses", "course available", "available hai kya"):
+        return out(pick("Our services: ", "Hamari services: ", "हमारी services: ") + listing + ".",
+                   "service_list", suggestions=[s["name"] for s in services[:3]])
+    if wants_price:
+        return out(pick("Which service? ", "Kaunsi service ka? ", "कौनसी service का? ") + listing + ".",
+                   "price_list", suggestions=[s["name"] for s in services[:3]])
+    if wants_book or has("callback", "enquiry", "inquiry"):
+        return out(pick("Sure! Share your name, mobile number and the service you need — "
+                        "we will confirm on call.",
+                        "Bilkul! Naam, mobile number aur service bhej dijiye — call par confirm kar denge."),
+                   "booking", ask_lead=True, service=last_service)
+    if has("samajh nahi", "samajh ni", "nahi samjha", "confused", "समझ नहीं"):
+        return out(pick("No problem. You can ask me a service price, our timings, or type "
+                        "'book' and I will take your number for a callback.",
+                        "Koi baat nahi. Service ka price poochiye, timing poochiye, ya 'book' "
+                        "likhiye — main number leke callback karwa dungi."),
+                   "help", suggestions=[s["name"] for s in services[:2]] + book_suggestions[:1])
+    if has("thank", "thanks", "dhanyavaad", "shukriya", "धन्यवाद"):
+        return out(pick("You're welcome! Anything else — a price, timings, or a booking?",
+                        "Dhanyavaad! Aur kuch — price, timing, ya booking?"),
+                   "thanks", service=last_service)
+    if tokens & {"hi", "hello", "hey", "hlo", "namaste", "namaskar", "नमस्ते"} or \
+            has("good morning", "good evening"):
+        return out(pick(f"Hello! Welcome to {biz['name']}. Ask me about services, prices or "
+                        "timings — or type 'book'.",
+                        f"Namaste! {biz['name']} me swagat hai. Service, price ya timing "
+                        "poochiye — ya 'book' likhiye."),
+                   "greeting", suggestions=[s["name"] for s in services[:2]] + book_suggestions[:1])
+
+    llm = llm_fallback(biz, raw, hindi)
     if llm:
-        return {"reply": llm, "intent": "llm", "ask_lead": True}
-    return {"reply": pick(
-        "I can help with services, prices, timings and bookings. For anything else, leave your number and our team will call you.",
-        "Main service, price, timing aur booking me madad kar sakti hu. Baaki ke liye number chhod dijiye, team call kar legi."),
-        "intent": "fallback", "ask_lead": True}
+        return out(llm, "llm", ask_lead=True, service=last_service)
+    return out(pick("I can help with services, prices, timings and bookings. For anything "
+                    "else, leave your number and our team will call you.",
+                    "Main service, price, timing aur booking me madad kar sakti hu. Baaki ke "
+                    "liye number chhod dijiye, team call kar legi."),
+               "fallback", ask_lead=True, service=last_service,
+               suggestions=[s["name"] for s in services[:2]] + book_suggestions[:1])
 
 
+# --------------------------------------------------------------------- routes
 @app.get("/")
 def home():
     return FileResponse(ROOT / "frontend" / "index.html")
+
+
+@app.get("/widget.js")
+def widget_js():
+    return FileResponse(ROOT / "frontend" / "widget.js",
+                        media_type="application/javascript",
+                        headers={"Cache-Control": "public, max-age=300"})
+
+
+@app.get("/widget-test")
+def widget_test():
+    return FileResponse(ROOT / "frontend" / "widget-test.html")
 
 
 @app.get("/api/health")
@@ -421,49 +885,67 @@ def login(body: LoginIn):
     if not hmac.compare_digest(hash_password(body.password, biz["slug"]), biz["owner_password_hash"]):
         raise HTTPException(status_code=401, detail="Wrong password")
     return {"token": make_token(biz["id"], biz["slug"]), "slug": biz["slug"],
-            "expires_in": TOKEN_TTL}
+            "business_name": biz["name"], "expires_in": TOKEN_TTL}
 
 
-def do_chat(biz: dict, message: str) -> dict:
-    out = chat_reply(biz, message.strip())
+def do_chat(biz: dict, message: str, context: dict | None = None) -> dict:
+    out = chat_reply(biz, message.strip(), context)
     with db() as conn:
         conn.execute(
             "INSERT INTO conversations(business_id,user_message,bot_reply,intent,created_at) VALUES(?,?,?,?,?)",
-            (biz["id"], message.strip()[:500], out["reply"], out["intent"],
-             datetime.now(timezone.utc).isoformat()))
+            (biz["id"], message.strip()[:500], out["reply"], out["intent"], now_utc().isoformat()))
     return out
 
 
 @app.post("/api/businesses/{slug}/chat")
 def chat(slug: str, body: ChatIn, request: Request):
     rate_limit(request, "chat", RATE_CHAT)
-    return do_chat(get_business(slug), body.message)
+    return do_chat(get_business(slug), body.message, body.context)
+
+
+def _log_interaction(conn, lead_id: int, kind: str, detail: str) -> None:
+    conn.execute("INSERT INTO lead_interactions(lead_id,kind,detail,created_at) VALUES(?,?,?,?)",
+                 (lead_id, kind, detail[:500], now_utc().isoformat()))
 
 
 def do_create_lead(biz: dict, body: LeadIn) -> dict:
     services = parse_services(biz["services"])
-    score, label = score_lead(body.service, body.message, services)
-    now = datetime.now(timezone.utc)
+    # Snap the submitted service to the owner's exact name when possible,
+    # and freeze today's price on the lead so later price edits do not
+    # rewrite history in the pipeline numbers.
+    match = next((s for s in services if s["name"].lower() == body.service.strip().lower()), None)
+    service_name = match["name"] if match else body.service.strip()
+    estimated = match["price"] if match else 0
+    score, label, reasons = score_lead(service_name, body.message, services)
+    now = now_utc()
     with db() as conn:
         existing = conn.execute(
             "SELECT * FROM leads WHERE business_id=? AND phone=? AND created_at>=? ORDER BY id DESC",
             (biz["id"], body.phone, (now - timedelta(hours=24)).isoformat())).fetchone()
-        if existing:
+        # A converted/lost lead is never silently reopened; a fresh
+        # enquiry from that number starts a new lead instead.
+        if existing and existing["status"] not in ("Converted", "Lost"):
             conn.execute(
-                "UPDATE leads SET name=?, service=?, message=?, score=?, score_label=?, updated_at=? WHERE id=?",
-                (body.name, body.service, body.message.strip(), score, label,
-                 now.isoformat(), existing["id"]))
+                "UPDATE leads SET name=?, service=?, message=?, score=?, score_label=?,"
+                " score_reasons=?, estimated_value=?, updated_at=? WHERE id=?",
+                (body.name, service_name, body.message.strip(), score, label,
+                 json.dumps(reasons), estimated, now.isoformat(), existing["id"]))
+            _log_interaction(conn, existing["id"], "repeat_enquiry",
+                             f"{service_name}: {body.message.strip()}")
             return {"id": existing["id"], "status": existing["status"], "score": score,
-                    "score_label": label, "deduped": True,
+                    "score_label": label, "score_reasons": reasons, "deduped": True,
                     "message": "We already have your enquiry — updated it. Our team will call you shortly."}
         cur = conn.execute(
-            "INSERT INTO leads(business_id,name,phone,service,message,score,score_label,created_at,updated_at)"
-            " VALUES(?,?,?,?,?,?,?,?,?)",
-            (biz["id"], body.name, body.phone, body.service, body.message.strip(),
-             score, label, now.isoformat(), now.isoformat()))
+            "INSERT INTO leads(business_id,name,phone,service,message,score,score_label,"
+            "score_reasons,estimated_value,source,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
+            (biz["id"], body.name, body.phone, service_name, body.message.strip(),
+             score, label, json.dumps(reasons), estimated, body.source,
+             now.isoformat(), now.isoformat()))
         lead_id = cur.lastrowid
+        _log_interaction(conn, lead_id, "created", f"{service_name}: {body.message.strip()}")
     return {"id": lead_id, "status": "New", "score": score, "score_label": label,
-            "deduped": False, "message": "Lead saved. Our team will call you shortly."}
+            "score_reasons": reasons, "deduped": False,
+            "message": "Lead saved. Our team will call you shortly."}
 
 
 @app.post("/api/businesses/{slug}/leads", status_code=201)
@@ -472,31 +954,77 @@ def create_lead(slug: str, body: LeadIn, request: Request):
     return do_create_lead(get_business(slug), body)
 
 
+def lead_view(row: dict) -> dict:
+    row = dict(row)
+    try:
+        row["score_reasons"] = json.loads(row.get("score_reasons") or "[]")
+    except (ValueError, TypeError):
+        row["score_reasons"] = []
+    row["created_at_ist"] = to_ist(row["created_at"]).strftime("%d %b %Y, %I:%M %p")
+    today_ist = now_utc().astimezone(IST).date()
+    row["follow_up_overdue"] = bool(
+        row.get("follow_up_date") and row["status"] not in ("Converted", "Lost")
+        and row["follow_up_date"] < today_ist.isoformat())
+    row["follow_up_today"] = row.get("follow_up_date") == today_ist.isoformat() \
+        and row["status"] not in ("Converted", "Lost")
+    return row
+
+
 @app.get("/api/businesses/{slug}/leads")
 def list_leads(slug: str, authorization: str | None = Header(default=None),
                x_admin_password: str | None = Header(default=None),
-               q: str = "", status: str = ""):
+               q: str = "", status: str = "", sort: str = "score"):
     biz = get_business(slug)
     require_owner(biz, authorization, x_admin_password)
     sql = "SELECT * FROM leads WHERE business_id=?"
     args: list = [biz["id"]]
     if q:
-        sql += " AND (name LIKE ? OR phone LIKE ? OR service LIKE ?)"
-        args += [f"%{q[:80]}%"] * 3
+        sql += " AND (name LIKE ? OR phone LIKE ? OR service LIKE ? OR message LIKE ?)"
+        args += [f"%{q[:80]}%"] * 4
     if status:
+        if status not in STATUSES:
+            raise HTTPException(status_code=422, detail="Invalid status filter")
         sql += " AND status=?"
         args.append(status)
-    sql += " ORDER BY score DESC, id DESC"
+    order = {"score": "score DESC, id DESC", "newest": "created_at DESC, id DESC",
+             "oldest": "created_at ASC, id ASC",
+             "follow_up": "follow_up_date IS NULL, follow_up_date ASC, score DESC"}.get(
+                 sort, "score DESC, id DESC")
     with db() as conn:
-        return [dict(r) for r in conn.execute(sql, args)]
+        return [lead_view(dict(r)) for r in conn.execute(sql + f" ORDER BY {order}", args)]
 
 
-@app.patch("/api/leads/{lead_id}/status")
-def update_status(lead_id: int, body: StatusIn,
-                  authorization: str | None = Header(default=None),
-                  x_admin_password: str | None = Header(default=None)):
-    if body.status not in ("New", "Contacted", "Converted", "Lost"):
+@app.get("/api/leads/{lead_id}")
+def read_lead(lead_id: int, authorization: str | None = Header(default=None),
+              x_admin_password: str | None = Header(default=None)):
+    with db() as conn:
+        row = conn.execute(
+            "SELECT l.*, b.slug, b.owner_password_hash FROM leads l"
+            " JOIN businesses b ON b.id=l.business_id WHERE l.id=?", (lead_id,)).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="Lead not found")
+        require_owner({"id": row["business_id"], "slug": row["slug"],
+                       "owner_password_hash": row["owner_password_hash"]},
+                      authorization, x_admin_password)
+        history = [dict(r) for r in conn.execute(
+            "SELECT kind, detail, created_at FROM lead_interactions WHERE lead_id=?"
+            " ORDER BY id", (lead_id,))]
+    view = lead_view({k: row[k] for k in row.keys() if k != "owner_password_hash"})
+    view["history"] = history
+    return view
+
+
+@app.patch("/api/leads/{lead_id}")
+def update_lead(lead_id: int, body: LeadUpdateIn,
+                authorization: str | None = Header(default=None),
+                x_admin_password: str | None = Header(default=None)):
+    if body.status is not None and body.status not in STATUSES:
         raise HTTPException(status_code=422, detail="Invalid status")
+    if body.follow_up_date:
+        try:
+            datetime.strptime(body.follow_up_date, "%Y-%m-%d")
+        except ValueError:
+            raise HTTPException(status_code=422, detail="Follow-up date must be YYYY-MM-DD")
     with db() as conn:
         row = conn.execute(
             "SELECT l.business_id, b.slug, b.owner_password_hash FROM leads l"
@@ -506,44 +1034,86 @@ def update_status(lead_id: int, body: StatusIn,
         require_owner({"id": row["business_id"], "slug": row["slug"],
                        "owner_password_hash": row["owner_password_hash"]},
                       authorization, x_admin_password)
-        conn.execute("UPDATE leads SET status=?, updated_at=? WHERE id=?",
-                     (body.status, datetime.now(timezone.utc).isoformat(), lead_id))
-    return {"id": lead_id, "status": body.status}
+        sets, args = [], []
+        for field in ("status", "notes", "follow_up_date"):
+            value = getattr(body, field)
+            if value is not None:
+                sets.append(f"{field}=?")
+                args.append(value if value != "" else None if field == "follow_up_date" else value)
+        if sets:
+            conn.execute(f"UPDATE leads SET {', '.join(sets)}, updated_at=? WHERE id=?",
+                         (*args, now_utc().isoformat(), lead_id))
+            _log_interaction(conn, lead_id, "updated",
+                             ", ".join(f"{s.split('=')[0]} changed" for s in sets))
+        updated = conn.execute("SELECT * FROM leads WHERE id=?", (lead_id,)).fetchone()
+    return lead_view(dict(updated))
+
+
+@app.patch("/api/leads/{lead_id}/status")
+def update_status(lead_id: int, body: LeadUpdateIn,
+                  authorization: str | None = Header(default=None),
+                  x_admin_password: str | None = Header(default=None)):
+    if body.status is None:
+        raise HTTPException(status_code=422, detail="Status is required")
+    return update_lead(lead_id, body, authorization, x_admin_password)
 
 
 def do_stats(biz: dict) -> dict:
     services = {s["name"].lower(): s["price"] for s in parse_services(biz["services"])}
     with db() as conn:
-        total = conn.execute("SELECT COUNT(*) FROM leads WHERE business_id=?",
-                             (biz["id"],)).fetchone()[0]
-        by_status = {r["status"]: r["c"] for r in conn.execute(
-            "SELECT status, COUNT(*) c FROM leads WHERE business_id=? GROUP BY status", (biz["id"],))}
-        top = [dict(r) for r in conn.execute(
-            "SELECT service, COUNT(*) c FROM leads WHERE business_id=? GROUP BY service ORDER BY c DESC",
-            (biz["id"],))]
-        by_hour = [dict(r) for r in conn.execute(
-            "SELECT CAST(strftime('%H', created_at) AS INTEGER) hour, COUNT(*) c FROM leads"
-            " WHERE business_id=? GROUP BY hour ORDER BY hour", (biz["id"],))]
-        rows = conn.execute(
-            "SELECT service, status, date(created_at) d FROM leads WHERE business_id=?",
-            (biz["id"],)).fetchall()
+        rows = [dict(r) for r in conn.execute(
+            "SELECT * FROM leads WHERE business_id=?", (biz["id"],))]
         conversations = conn.execute(
             "SELECT COUNT(*) FROM conversations WHERE business_id=?", (biz["id"],)).fetchone()[0]
-    today = datetime.now(timezone.utc).date()
-    by_day = []
+    total = len(rows)
+    by_status = {s: sum(1 for r in rows if r["status"] == s) for s in STATUSES}
+    by_temp = {t: sum(1 for r in rows if r["score_label"] == t) for t in ("hot", "warm", "cold")}
+    today_ist = now_utc().astimezone(IST).date()
+
+    def value(r):
+        # Frozen capture price first; current price only for old rows.
+        return r["estimated_value"] or services.get(r["service"].lower(), 0)
+
+    by_day, by_hour = [], defaultdict(int)
+    ist_dates = [to_ist(r["created_at"]) for r in rows]
+    for dt in ist_dates:
+        by_hour[dt.hour] += 1
     for i in range(6, -1, -1):
-        day = today - timedelta(days=i)
+        day = today_ist - timedelta(days=i)
         by_day.append({"date": day.isoformat(),
-                       "count": sum(1 for r in rows if r["d"] == day.isoformat())})
-    revenue = sum(services.get(r["service"].lower(), 0) for r in rows if r["status"] == "Converted")
-    pipeline = sum(services.get(r["service"].lower(), 0) for r in rows
-                   if r["status"] in ("New", "Contacted"))
-    converted = by_status.get("Converted", 0)
-    return {"business": biz["slug"], "total_leads": total, "by_status": by_status,
-            "conversion_rate": round(100 * converted / total, 1) if total else 0,
-            "top_services": top, "enquiries_by_hour": by_hour, "leads_by_day": by_day,
-            "estimated_revenue": revenue, "pipeline_value": pipeline,
-            "conversations": conversations}
+                       "count": sum(1 for dt in ist_dates if dt.date() == day)})
+    top: dict[str, int] = defaultdict(int)
+    for r in rows:
+        top[r["service"]] += 1
+    converted = by_status["Converted"]
+    open_statuses = ("New", "Contacted", "Follow-up", "Qualified")
+    return {
+        "business": biz["slug"], "total_leads": total, "by_status": by_status,
+        "by_temperature": by_temp,
+        "new_leads": by_status["New"],
+        "hot_leads": sum(1 for r in rows if r["score_label"] == "hot"
+                         and r["status"] in open_statuses),
+        "follow_ups_today": sum(1 for r in rows if r["follow_up_date"] == today_ist.isoformat()
+                                and r["status"] in open_statuses),
+        "follow_ups_overdue": sum(1 for r in rows if r["follow_up_date"]
+                                  and r["follow_up_date"] < today_ist.isoformat()
+                                  and r["status"] in open_statuses),
+        "converted": converted,
+        "lost": by_status["Lost"],
+        "conversion_rate": round(100 * converted / total, 1) if total else 0,
+        "top_services": [{"service": s, "c": c}
+                         for s, c in sorted(top.items(), key=lambda x: -x[1])],
+        "enquiries_by_hour": [{"hour": h, "c": by_hour[h]} for h in sorted(by_hour)],
+        "leads_by_day": by_day,
+        # Estimates from service prices — not money collected. The UI
+        # labels them that way; there is no payment data in this system.
+        "estimated_converted_revenue": sum(value(r) for r in rows if r["status"] == "Converted"),
+        "estimated_revenue": sum(value(r) for r in rows if r["status"] == "Converted"),
+        "pipeline_value": sum(value(r) for r in rows if r["status"] in open_statuses),
+        "lost_value": sum(value(r) for r in rows if r["status"] == "Lost"),
+        "conversations": conversations,
+        "timezone": "Asia/Kolkata",
+    }
 
 
 @app.get("/api/businesses/{slug}/stats")
@@ -559,14 +1129,14 @@ def export_csv(slug: str, authorization: str | None = Header(default=None),
                x_admin_password: str | None = Header(default=None)):
     biz = get_business(slug)
     require_owner(biz, authorization, x_admin_password)
+    fields = ["id", "name", "phone", "service", "message", "status", "score",
+              "score_label", "estimated_value", "follow_up_date", "notes",
+              "source", "created_at_ist"]
     with db() as conn:
-        rows = [dict(r) for r in conn.execute(
-            "SELECT id,name,phone,service,message,status,score,score_label,source,created_at"
-            " FROM leads WHERE business_id=? ORDER BY id DESC", (biz["id"],))]
+        rows = [lead_view(dict(r)) for r in conn.execute(
+            "SELECT * FROM leads WHERE business_id=? ORDER BY id DESC", (biz["id"],))]
     buf = io.StringIO()
-    writer = csv.DictWriter(buf, fieldnames=list(rows[0].keys()) if rows else
-                            ["id", "name", "phone", "service", "message", "status",
-                             "score", "score_label", "source", "created_at"])
+    writer = csv.DictWriter(buf, fieldnames=fields, extrasaction="ignore")
     writer.writeheader()
     writer.writerows(rows)
     return PlainTextResponse(buf.getvalue(), media_type="text/csv",
@@ -588,13 +1158,50 @@ def update_settings(slug: str, body: SettingsIn,
     return public_business(get_business(slug))
 
 
+# ------------------------------------------------------- setup enquiries
+@app.post("/api/setup-enquiries", status_code=201)
+def create_setup_enquiry(body: SetupIn, request: Request):
+    rate_limit(request, "setup", RATE_LEADS)
+    if not body.consent:
+        raise HTTPException(status_code=422,
+                            detail="Please tick the consent box so I can contact you")
+    if body.kind not in ("setup", "demo", "trial"):
+        raise HTTPException(status_code=422, detail="Invalid request type")
+    with db() as conn:
+        cur = conn.execute(
+            "INSERT INTO setup_enquiries(name,business_name,category,phone,email,city,website,"
+            "plan,preferred_time,requirements,kind,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
+            (body.name, body.business_name, body.category, body.phone, body.email.strip(),
+             body.city.strip(), body.website.strip(), body.plan.strip(),
+             body.preferred_time.strip(), body.requirements.strip(), body.kind,
+             now_utc().isoformat()))
+        enquiry_id = cur.lastrowid
+    log.info("Setup enquiry %s (%s, %s)", enquiry_id, body.kind, body.category)
+    return {"id": enquiry_id, "status": "New",
+            "message": "Request received. Setup is manual right now — I will call you "
+                       "myself, understand your business, and set everything up with you."}
+
+
+@app.get("/api/setup-enquiries")
+def list_setup_enquiries(x_setup_password: str | None = Header(default=None)):
+    if not x_setup_password or not hmac.compare_digest(x_setup_password, SETUP_PASSWORD):
+        raise HTTPException(status_code=401, detail="Setup admin password required")
+    with db() as conn:
+        rows = [dict(r) for r in conn.execute(
+            "SELECT * FROM setup_enquiries ORDER BY id DESC")]
+    for r in rows:
+        r["created_at_ist"] = to_ist(r["created_at"]).strftime("%d %b %Y, %I:%M %p")
+    return rows
+
+
+# ------------------------------------------------------------- legacy routes
 DEFAULT_SLUG = "glowcare-dental"
 
 
 @app.post("/api/chat")
 def legacy_chat(body: ChatIn, request: Request):
     rate_limit(request, "chat", RATE_CHAT)
-    return do_chat(get_business(DEFAULT_SLUG), body.message)
+    return do_chat(get_business(DEFAULT_SLUG), body.message, body.context)
 
 
 @app.post("/api/leads", status_code=201)
