@@ -1,0 +1,16 @@
+services:
+  leadmitra:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      LEADMITRA_SECRET: ${LEADMITRA_SECRET:-change-me-in-production}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-demo123}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      LEADMITRA_DB: /data/leadmitra.db
+    volumes:
+      - leadmitra-data:/data
+    restart: unless-stopped
+
+volumes:
+  leadmitra-data:
