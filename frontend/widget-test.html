@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Widget install test — a pretend customer website</title>
+<style>
+  /* Deliberately loud host-site CSS: if the widget still looks right,
+     shadow-DOM isolation is doing its job. */
+  body{font-family:Georgia,serif;background:#fff7e6;color:#333;margin:0;padding:40px 20px}
+  h1{color:#b91c1c} button{background:#b91c1c;color:#fff;border-radius:0;padding:20px}
+  .box{max-width:640px;margin:0 auto;background:#fff;border:2px solid #b91c1c;padding:28px}
+  code{background:#f3f4f6;padding:2px 6px}
+</style>
+</head>
+<body>
+<div class="box">
+  <h1>Sharma General Store</h1>
+  <p>This is a pretend customer website with its own loud styling. The
+  LeadMitra chat button at the bottom-right is the real embed widget,
+  loaded exactly the way a customer would install it:</p>
+  <p><code>&lt;script src="/widget.js" data-business="glowcare-dental"&gt;&lt;/script&gt;</code></p>
+  <p>Try it: ask <b>"Teeth whitening price?"</b>, then request a callback.
+  The lead lands in the GlowCare dashboard on the main page.</p>
+  <button>A host-site button (should stay red and square)</button>
+</div>
+<script src="/widget.js" data-business="glowcare-dental"></script>
+</body>
+</html>
