@@ -1,0 +1,575 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LeadMitra AI — The front desk that never sleeps</title>
+<meta name="description" content="AI lead assistant for Indian small businesses: Hindi+English chat, lead capture, scoring, owner dashboard and analytics.">
+<style>
+:root{--ink:#0b211f;--teal:#0e6e63;--teal2:#083f39;--cream:#f6f1e7;--paper:#fdfaf3;--gold:#e3a93c;--gold2:#c98d24;--muted:#5d706c;--line:#e2dac8;--hot:#c2410c;--warm:#b45309;--cold:#64748b}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{font-family:'Segoe UI',system-ui,-apple-system,sans-serif;background:var(--cream);color:var(--ink);overflow-x:hidden}
+a{color:inherit;text-decoration:none}
+.wrap{max-width:1160px;margin:0 auto;padding:0 20px}
+h1,h2,.serif{font-family:Georgia,'Times New Roman',serif}
+header{position:sticky;top:0;z-index:20;background:rgba(246,241,231,.94);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+.nav{display:flex;align-items:center;justify-content:space-between;padding:13px 0;gap:12px;flex-wrap:wrap}
+.logo{font-size:23px;font-weight:800;letter-spacing:-.5px}.logo span{color:var(--teal)}
+.logo small{display:block;font-size:9.5px;letter-spacing:3px;color:var(--muted);font-weight:700}
+.nav nav{display:flex;gap:20px;font-size:14px;font-weight:600;color:var(--muted)}
+.nav nav a:hover{color:var(--teal)}
+.btn{display:inline-block;background:var(--teal);color:#fff;border:0;padding:11px 20px;border-radius:999px;font-weight:700;cursor:pointer;font-size:14px}
+.btn:hover{background:var(--teal2)}.btn.gold{background:var(--gold);color:var(--ink)}.btn.gold:hover{background:var(--gold2)}
+.btn.ghost{background:transparent;color:var(--teal);border:1.5px solid var(--teal)}
+.eyebrow{font-size:11.5px;font-weight:800;letter-spacing:2.6px;color:var(--teal);text-transform:uppercase}
+.hero{display:grid;grid-template-columns:1.02fr .98fr;gap:46px;padding:52px 0 36px;align-items:start}
+h1{font-size:52px;line-height:1.04;letter-spacing:-1.4px;margin:14px 0;font-weight:700}
+h1 em{color:var(--teal)}
+.sub{font-size:17px;color:var(--muted);line-height:1.65;max-width:540px}
+.cta{margin-top:26px;display:flex;gap:12px;flex-wrap:wrap}
+.proof{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:34px;max-width:560px}
+.proof div{border-top:2.5px solid var(--gold);padding-top:10px}
+.proof b{font-size:26px;display:block;font-family:Georgia,serif}
+.proof small{color:var(--muted);font-size:12px;line-height:1.4;display:block}
+.demo-note{font-size:11.5px;color:var(--muted);margin-top:10px}
+.try{background:#fff;border:1.5px dashed var(--gold2);border-radius:18px;padding:18px 20px;margin-top:26px;max-width:560px}
+.try b{font-size:13px;letter-spacing:1.6px;color:var(--gold2)}
+.try ol{margin:10px 0 0 18px;font-size:14.5px;line-height:1.9;color:var(--ink)}
+.try code{background:#f3ead2;padding:1px 7px;border-radius:6px;font-size:13px}
+.demobar{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;background:var(--ink);color:#e9f2ef;border-radius:14px;padding:10px 16px;font-size:13px;margin-bottom:12px}
+.demobar code{background:#23403c;padding:1px 8px;border-radius:6px;color:var(--gold);font-weight:700}
+/* switcher + chat */
+.switcher{display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap}
+.switcher button{flex:1;border:1.5px solid var(--line);background:var(--paper);border-radius:14px;padding:10px 8px;cursor:pointer;font-weight:700;font-size:13px;color:var(--muted)}
+.switcher button small{display:block;font-weight:600;font-size:11px;margin-top:2px}
+.switcher button.active{border-color:var(--teal);color:var(--teal2);background:#e9f2ef;box-shadow:0 6px 16px rgba(14,110,99,.14)}
+.chat{background:#fff;border:1px solid var(--line);border-radius:24px;box-shadow:0 30px 60px rgba(11,33,31,.14);overflow:hidden}
+.chat-head{background:linear-gradient(120deg,var(--teal2),var(--teal));color:#fff;padding:16px 20px;display:flex;gap:12px;align-items:center}
+.avatar{width:42px;height:42px;border-radius:50%;background:var(--gold);display:grid;place-items:center;font-weight:800;color:var(--ink);font-size:18px;flex:none}
+.chat-head b{display:block}.chat-head small{opacity:.88;font-size:12.5px}
+.dot{width:8px;height:8px;border-radius:50%;background:#4ade80;display:inline-block;margin-right:5px}
+.msgs{height:320px;overflow-y:auto;padding:18px;display:flex;flex-direction:column;gap:10px;background:#fbf8f1}
+.msg{max-width:84%;padding:10px 14px;border-radius:16px;font-size:14px;line-height:1.55;word-wrap:break-word}
+.msg.bot{background:#e9f2ef;border-bottom-left-radius:4px;align-self:flex-start}
+.msg.me{background:var(--teal);color:#fff;border-bottom-right-radius:4px;align-self:flex-end}
+.chips{display:flex;gap:8px;flex-wrap:wrap;padding:0 18px 12px;background:#fbf8f1}
+.chip{border:1.5px solid var(--teal);color:var(--teal);background:#fff;padding:6px 12px;border-radius:999px;font-size:12.5px;font-weight:600;cursor:pointer}
+.chip:hover{background:var(--teal);color:#fff}
+.chat-form{display:flex;gap:8px;padding:14px;border-top:1px solid var(--line)}
+.chat-form input{flex:1;min-width:0;border:1.5px solid var(--line);border-radius:999px;padding:11px 16px;font-size:14px;outline:none}
+.chat-form input:focus{border-color:var(--teal)}
+.lead-form{display:none;gap:8px;padding:14px;border-top:1px solid var(--line);background:#fff8ea}
+.lead-form.show{display:grid;grid-template-columns:1fr 1fr}
+.lead-form input,.lead-form select{border:1.5px solid var(--line);border-radius:10px;padding:10px 12px;font-size:14px;width:100%;min-width:0;background:#fff}
+.lead-form .btn{grid-column:1/-1}
+section{padding:46px 0}
+h2{font-size:34px;letter-spacing:-.8px;margin:10px 0 8px}
+.lead{color:var(--muted);max-width:680px;line-height:1.65}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin-top:26px}
+.card{background:#fff;border:1px solid var(--line);border-radius:18px;padding:24px}
+.card .ic{font-size:25px}.card h3{margin:10px 0 6px}.card p{color:var(--muted);font-size:14px;line-height:1.65}
+.price{font-size:21px;font-weight:800;color:var(--teal);margin-top:10px}
+/* dashboard */
+.dash{background:linear-gradient(160deg,#0d2a27,var(--ink));color:#e9f2ef;border-radius:28px;padding:36px;box-shadow:0 30px 60px rgba(11,33,31,.25)}
+.dash .lead{color:#a9c2bd}
+.login{display:flex;gap:10px;margin-top:20px;flex-wrap:wrap}
+.login input{padding:11px 16px;border-radius:999px;border:1.5px solid #2b4a46;background:#12312e;color:#fff;font-size:14px}
+.stats{display:grid;grid-template-columns:repeat(5,1fr);gap:13px;margin:24px 0}
+.stat{background:#12312e;border:1px solid #2b4a46;border-radius:16px;padding:17px}
+.stat b{font-size:27px;display:block;font-family:Georgia,serif}.stat small{color:#a9c2bd;font-size:12px}
+.pipeline{display:flex;gap:10px;flex-wrap:wrap;margin:6px 0 18px}
+.pipe{background:#12312e;border:1px solid #2b4a46;border-radius:999px;padding:8px 15px;font-size:13px}
+.pipe b{color:var(--gold)}
+.tools{display:flex;gap:10px;flex-wrap:wrap;margin:16px 0}
+.tools input,.tools select{padding:10px 14px;border-radius:999px;border:1.5px solid #2b4a46;background:#12312e;color:#fff;font-size:14px}
+.tablebox{overflow-x:auto;border:1px solid #2b4a46;border-radius:16px}
+table{width:100%;border-collapse:collapse;font-size:14px;min-width:760px}
+th,td{text-align:left;padding:11px 12px;border-bottom:1px solid #23403c;vertical-align:top}
+th{color:#a9c2bd;font-size:11.5px;letter-spacing:1.2px;text-transform:uppercase;background:#0f2b28}
+select.status{background:#12312e;color:#fff;border:1px solid #2b4a46;border-radius:8px;padding:5px 8px}
+.badge{display:inline-block;padding:3px 10px;border-radius:999px;font-size:11.5px;font-weight:800;color:#fff}
+.badge.hot{background:var(--hot)}.badge.warm{background:var(--warm)}.badge.cold{background:var(--cold)}
+.wa{color:#4ade80;font-weight:700;white-space:nowrap}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:28px;margin-top:24px}
+.bar-row{display:grid;grid-template-columns:150px 1fr 30px;gap:12px;align-items:center;margin:9px 0;font-size:13.5px}
+.bar{height:10px;background:#2b4a46;border-radius:99px;overflow:hidden}.bar i{display:block;height:100%;background:var(--gold)}
+.daychart{display:flex;gap:10px;align-items:flex-end;height:130px;margin-top:14px}
+.day{flex:1;text-align:center;font-size:11px;color:#a9c2bd}
+.day i{display:block;background:linear-gradient(180deg,var(--gold),var(--gold2));border-radius:8px 8px 3px 3px;margin:0 auto 6px;width:70%;min-height:5px}
+.day b{color:#fff;display:block;font-size:13px}
+.panel{background:#12312e;border:1px solid #2b4a46;border-radius:18px;padding:22px;margin-top:24px}
+.panel h3{margin-bottom:6px}.panel p{color:#a9c2bd;font-size:13.5px;line-height:1.6}
+.panel label{font-size:12px;font-weight:700;letter-spacing:.6px;color:#a9c2bd;display:block;margin:14px 0 5px}
+.panel input,.panel textarea{width:100%;background:#0f2b28;border:1.5px solid #2b4a46;border-radius:12px;color:#fff;padding:11px 13px;font-size:14px;font-family:inherit}
+.panel textarea{min-height:96px;resize:vertical}
+code.snippet{display:block;background:#081a18;border:1px solid #2b4a46;border-radius:12px;padding:14px;font-size:12.5px;white-space:pre-wrap;word-break:break-all;margin:12px 0;color:#c8e6dd}
+/* pricing + roi */
+.plans{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin-top:28px;align-items:stretch}
+.plan{background:#fff;border:1.5px solid var(--line);border-radius:22px;padding:28px;display:flex;flex-direction:column}
+.plan.pop{border-color:var(--teal);box-shadow:0 24px 48px rgba(14,110,99,.16);position:relative}
+.plan .tag{position:absolute;top:-13px;left:24px;background:var(--gold);color:var(--ink);font-size:11px;font-weight:800;letter-spacing:1.4px;padding:5px 12px;border-radius:999px}
+.plan h3{font-size:19px}.plan .amt{font-size:38px;font-family:Georgia,serif;margin:12px 0 2px}
+.plan .per{color:var(--muted);font-size:13px;margin-bottom:16px}
+.plan ul{list-style:none;font-size:14px;color:var(--muted);line-height:2;flex:1}
+.plan ul li::before{content:"✓ ";color:var(--teal);font-weight:800}
+.roi{background:#fff;border:1px solid var(--line);border-radius:24px;padding:32px;display:grid;grid-template-columns:1.1fr .9fr;gap:36px;margin-top:10px}
+.roi label{font-size:13.5px;font-weight:700;display:flex;justify-content:space-between;margin:18px 0 7px}
+.roi label output{color:var(--teal)}
+.roi input[type=range]{width:100%;accent-color:var(--teal)}
+.roi-out{background:var(--teal2);color:#fff;border-radius:18px;padding:26px;align-self:center}
+.roi-out small{color:#a9c2bd;letter-spacing:1.6px;font-size:11px;font-weight:800}
+.roi-out b{font-size:42px;font-family:Georgia,serif;display:block;margin:8px 0}
+.roi-out p{color:#c8e6dd;font-size:13.5px;line-height:1.65}
+.hidden{display:none}
+footer{padding:36px 0;color:var(--muted);font-size:13.5px;border-top:1px solid var(--line);margin-top:16px;line-height:1.8}
+@media(max-width:900px){.hero{grid-template-columns:1fr}h1{font-size:37px}.grid,.plans,.two,.roi{grid-template-columns:1fr}.stats{grid-template-columns:1fr 1fr}.dash{padding:22px}.nav nav{display:none}.proof{grid-template-columns:repeat(3,1fr)}}
+</style>
+</head>
+<body>
+<header><div class="wrap nav">
+  <div class="logo">Lead<span>Mitra</span> AI<small>BY RAISH ANWAR</small></div>
+  <nav><a href="#demo">Live demo</a><a href="#dashboard">Dashboard</a><a href="#pricing">Pricing</a><a href="#roi">ROI calculator</a></nav>
+  <a class="btn" href="#pricing">Start free trial</a>
+</div></header>
+
+<div class="wrap">
+  <div class="hero">
+    <div>
+      <div class="eyebrow">For clinics · salons · coaching · local shops</div>
+      <h1>The front desk that <em>never sleeps,</em> never forgets a customer.</h1>
+      <p class="sub">I built this after seeing the same thing in Bhopal clinics, salons and coaching institutes: enquiry comes at 9 PM, reply goes next morning, customer has already booked somewhere else. LeadMitra sits on your website, answers in <b>Hindi or English</b>, takes the customer's number, and puts it in your dashboard so you can follow up on WhatsApp.</p>
+      <div class="cta"><a class="btn gold" href="#demo">Try the live demo</a><a class="btn ghost" href="#roi">See what it's worth</a></div>
+      <div class="try"><b>TRY THIS — 60 SECONDS</b>
+        <ol>
+          <li>Tap <b>"Root canal ka price kya hai?"</b> in the chat → Hindi reply with the real price</li>
+          <li>Fill the callback form that opens → your lead is saved and scored</li>
+          <li>Open the <a href="#dashboard" style="color:var(--teal);font-weight:700">owner dashboard</a> — password <code>demo123</code></li>
+          <li>See your lead at the top, ranked hot/warm/cold, with a WhatsApp follow-up link</li>
+        </ol></div>
+      <div class="proof">
+        <div><b>24×7</b><small>replies, even at 11 PM on Sunday</small></div>
+        <div><b>Hindi + English</b><small>customer jis bhasha me pooche, usi me jawab</small></div>
+        <div><b>WhatsApp</b><small>follow-up ek tap me, number ke saath</small></div>
+      </div>
+      <p class="demo-note">Demo data shown below is sample data for illustration. Switch the business on the right — the assistant, prices and dashboard all change.</p>
+    </div>
+
+    <div id="demo">
+      <div class="demobar"><span>Live demo — switch the business, chat, capture a lead</span><span>Dashboard password: <code>demo123</code></span></div>
+      <div class="switcher" id="switcher"></div>
+      <div class="chat">
+        <div class="chat-head"><div class="avatar" id="bizAvatar">G</div>
+          <div><b id="bizName">GlowCare Dental Clinic</b><small><span class="dot"></span><span id="bizMeta">Online · replies instantly</span></small></div></div>
+        <div class="msgs" id="msgs"></div>
+        <div style="padding:0 18px 8px;background:#fbf8f1;font-size:11.5px;font-weight:800;letter-spacing:1.4px;color:var(--muted)">TAP TO TRY</div>
+        <div class="chips" id="chips"></div>
+        <form class="lead-form" id="leadForm">
+          <input id="lfName" placeholder="Your name" maxlength="80" required>
+          <input id="lfPhone" placeholder="Mobile number" inputmode="numeric" maxlength="15" required>
+          <select id="lfService"></select>
+          <input id="lfMsg" placeholder="Any message (optional)" maxlength="300">
+          <button class="btn gold" type="submit">Request a callback</button>
+        </form>
+        <form class="chat-form" id="chatForm">
+          <input id="chatInput" placeholder="Ask about services, prices, timings…" maxlength="500" autocomplete="off">
+          <button class="btn" type="submit">Send</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <section>
+    <div class="eyebrow">Why owners pay for this</div>
+    <h2>Ek extra customer, aur mahina free</h2>
+    <p class="lead">Ek root canal ₹4,999 ka, ek bridal booking ₹9,999 ki, ek JEE admission ₹3,500 ka. Mahine me ek bhi enquiry bach gayi to subscription nikal aaya. Baaki sab upar ka fayda hai.</p>
+    <div class="grid">
+      <div class="card"><h3>Customer Hindi me pooche to Hindi me jawab</h3><p>"Root canal ka price kya hai?" — jawab Hindi me, clinic ke asli price ke saath. Price settings se aata hai, assistant apne mann se kuch nahi banata.</p></div>
+      <div class="card"><h3>Serious customer pehle dikhta hai</h3><p>Har lead ko hot, warm ya cold score milta hai. "Dard hai, urgent hai" wala patient upar, bas price dekhne wala neeche. Pehle kisko call karna hai, ye sochna nahi padta.</p></div>
+      <div class="card"><h3>Dashboard me paisa dikhta hai</h3><p>Kitne lead aaye, kitne convert hue, kaunsi service sabse zyada poochi gayi, aur pipeline me kitne rupaye ke kaam khade hain — sab ek screen par.</p></div>
+      <div class="card"><h3>Duplicate lead nahi banta</h3><p>Ek hi number se din me do baar enquiry aaye to ek hi lead update hota hai. Spam rokne ke liye rate limit aur number validation bhi hai.</p></div>
+      <div class="card"><h3>Follow-up WhatsApp par</h3><p>Har lead ke saath ready-made WhatsApp link milta hai. Tap karo, message bhejo. India me customer wahi milta hai.</p></div>
+      <div class="card"><h3>Website par lagana aasan hai</h3><p>Ek chhota sa code copy karke website me lagana hai. Developer bulane ki zarurat nahi, usi din lead aana shuru.</p></div>
+    </div>
+  </section>
+
+  <section>
+    <div class="eyebrow" id="svcEyebrow">Demo business</div>
+    <h2 id="svcTitle">Services &amp; prices</h2>
+    <p class="lead">These live in the business settings. Change a price in the dashboard below and ask the assistant again — it answers with the new price immediately.</p>
+    <div class="grid" id="services"></div>
+  </section>
+
+  <section id="dashboard">
+    <div class="dash">
+      <div class="eyebrow" style="color:var(--gold)">Owner dashboard</div>
+      <h2 style="color:#fff" id="dashTitle">Your leads, ranked by seriousness</h2>
+      <p class="lead">Demo login — password: <b style="color:#fff">demo123</b>. Capture a lead in the chat above, then open the dashboard: it lands at the top with its score.</p>
+      <form class="login" id="loginForm">
+        <input type="password" id="adminPass" placeholder="Owner password" value="demo123">
+        <button class="btn gold" type="submit">Open dashboard</button>
+        <button class="btn ghost hidden" type="button" id="csvBtn" style="color:#fff;border-color:#2b4a46">Export CSV</button>
+      </form>
+      <div id="dashBody" class="hidden">
+        <div class="stats" id="stats"></div>
+        <div class="pipeline" id="pipeline"></div>
+        <div class="tools">
+          <input id="searchBox" placeholder="Search name, phone, service…" oninput="renderLeads()">
+          <select id="statusFilter" onchange="renderLeads()">
+            <option value="">All statuses</option><option>New</option><option>Contacted</option><option>Converted</option><option>Lost</option>
+          </select>
+        </div>
+        <div class="tablebox"><table><thead><tr><th>Lead</th><th>Service</th><th>Message</th><th>Score</th><th>Status</th><th>Follow up</th></tr></thead>
+        <tbody id="leadRows"></tbody></table></div>
+        <div class="two">
+          <div><h3>Most-demanded services</h3><div id="serviceBars" style="margin-top:14px"></div></div>
+          <div><h3>Leads — last 7 days</h3><div class="daychart" id="dayChart"></div></div>
+        </div>
+        <div class="two">
+          <div class="panel">
+            <h3>Business settings</h3>
+            <p>Edit and save — the chatbot uses these answers immediately. One service per line, format: <b>Name ₹price</b></p>
+            <label>BUSINESS NAME</label><input id="setName">
+            <label>TIMINGS</label><input id="setTiming">
+            <label>LOCATION</label><input id="setLocation">
+            <label>SERVICES &amp; PRICES</label><textarea id="setServices"></textarea>
+            <button class="btn gold" style="margin-top:16px" onclick="saveSettings()">Save settings</button>
+            <span id="setSaved" style="margin-left:10px;color:#4ade80;font-weight:700"></span>
+          </div>
+          <div class="panel">
+            <h3>Add to your website</h3>
+            <p>Paste this snippet before <b>&lt;/body&gt;</b> on any website. The assistant appears as a chat button with this business's services and prices.</p>
+            <code class="snippet" id="embedCode"></code>
+            <button class="btn gold" onclick="copyEmbed()">Copy embed code</button>
+            <span id="copied" style="margin-left:10px;color:#4ade80;font-weight:700"></span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="roi">
+    <div class="eyebrow">ROI calculator</div>
+    <h2>Miss hui enquiry ka nuksan kitna hai?</h2>
+    <p class="lead">Apne number daal ke dekho. Ye wahi hisaab hai jo main khud owner ko samjhata hu.</p>
+    <div class="roi">
+      <div>
+        <label>Enquiries you get per month <output id="oEnq">120</output></label>
+        <input type="range" id="rEnq" min="20" max="1000" step="10" value="120" oninput="calcRoi()">
+        <label>Average bill / ticket size <output id="oTicket">₹2,500</output></label>
+        <input type="range" id="rTicket" min="300" max="30000" step="100" value="2500" oninput="calcRoi()">
+        <label>Enquiries currently lost (no reply / late reply) <output id="oLost">35%</output></label>
+        <input type="range" id="rLost" min="5" max="80" step="5" value="35" oninput="calcRoi()">
+        <label>Of recovered leads, how many become customers <output id="oConv">25%</output></label>
+        <input type="range" id="rConv" min="5" max="60" step="5" value="25" oninput="calcRoi()">
+      </div>
+      <div class="roi-out">
+        <small>RECOVERABLE REVENUE / MONTH</small>
+        <b id="roiAmt">₹26,250</b>
+        <p id="roiText"></p>
+      </div>
+    </div>
+  </section>
+
+  <section id="pricing">
+    <div class="eyebrow">Pricing</div>
+    <h2>Daam dukaan ke hisaab se rakha hai</h2>
+    <p class="lead">Har plan me Hindi+English chat, lead scoring, dashboard aur WhatsApp follow-up hai. 14 din free trial hai, card nahi mangta. Pasand na aaye to band kar do, koi sawal nahi.</p>
+    <div class="plans">
+      <div class="plan"><h3>Starter</h3><div class="amt">₹999</div><div class="per">per month · 1 business</div>
+        <ul><li>Up to 200 leads / month</li><li>Hindi + English assistant</li><li>Lead scoring &amp; dedupe</li><li>WhatsApp follow-up</li><li>CSV export</li></ul>
+        <a class="btn ghost" href="#demo">Try the demo</a></div>
+      <div class="plan pop"><span class="tag">MOST POPULAR</span><h3>Growth</h3><div class="amt">₹1,999</div><div class="per">per month · 1 business</div>
+        <ul><li>Up to 1,000 leads / month</li><li>Everything in Starter</li><li>Analytics &amp; revenue pipeline</li><li>Settings editor (live prices)</li><li>Embed widget for your website</li><li>Priority support on WhatsApp</li></ul>
+        <a class="btn gold" href="#demo">Try the demo</a></div>
+      <div class="plan"><h3>Multi-outlet</h3><div class="amt">₹3,999</div><div class="per">per month · up to 5 businesses</div>
+        <ul><li>Unlimited leads</li><li>Everything in Growth</li><li>Separate dashboard per outlet</li><li>AI fallback for open questions</li><li>Onboarding call included</li></ul>
+        <a class="btn ghost" href="#demo">Try the demo</a></div>
+    </div>
+  </section>
+</div>
+
+<footer><div class="wrap">
+  <b>LeadMitra AI</b> — built by <b>Raish Anwar</b> · Python · FastAPI · SQLite · SQL analytics · HMAC auth<br>
+  GitHub: github.com/raishanwar · Portfolio: raishanwar.github.io/Raish_Portfolio · Demo businesses and leads on this page are sample data.
+</div></footer>
+
+<script>
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const inr=n=>"₹"+Number(n||0).toLocaleString("en-IN");
+const today=()=>new Date().toISOString().slice(0,10);
+const daysAgo=n=>{const d=new Date();d.setDate(d.getDate()-n);return d.toISOString().slice(0,10)};
+
+const BUSINESSES={
+"glowcare-dental":{slug:"glowcare-dental",name:"GlowCare Dental Clinic",category:"Dental Clinic",timing:"Mon–Sat, 10 AM – 8 PM",location:"MP Nagar, Bhopal",
+ services:[["Teeth Cleaning",799],["Root Canal",4999],["Braces",24999],["Teeth Whitening",5999],["Dental Implant",19999]],
+ chips:["What are your prices?","Root canal ka price kya hai?","What are your timings?","I want to book an appointment"],
+ seed:[["Priya Sharma","9876543210","Teeth Cleaning","Weekend slot chahiye","Converted",0],["Aman Verma","9812345678","Root Canal","Dard hai, urgent hai","Contacted",1],
+ ["Sneha Patel","9900011122","Braces","EMI option hai kya?","New",2],["Rohit Kumar","9765432109","Teeth Whitening","Shaadi se pehle karwana hai","New",3],
+ ["Kavita Singh","9654321098","Teeth Cleaning","","Converted",5],["Arjun Mehta","9543210987","Dental Implant","Price confirm karo","Contacted",6],
+ ["Mohd Faizan","9301122334","Root Canal","sir kal subah aa sakta hu kya?? dard bahut hai raat bhar soya ni","New",0],
+ ["Sunita Devi","9301155667","Teeth Cleaning","beti ki shaadi hai agle hafte, safai karwani thi","Lost",4]]},
+"stylekart-salon":{slug:"stylekart-salon",name:"StyleKart Salon & Spa",category:"Salon & Spa",timing:"All days, 10 AM – 9 PM",location:"Arera Colony, Bhopal",
+ services:[["Haircut & Styling",399],["Hair Spa",999],["Keratin Treatment",2999],["Bridal Makeup",9999],["Manicure & Pedicure",799]],
+ chips:["Bridal makeup ka price?","What are your prices?","Kal slot milega kya?","I want to book a hair spa"],
+ seed:[["Ananya Gupta","9822011223","Bridal Makeup","December me shaadi hai, trial chahiye","New",0],["Riya Khan","9822033445","Keratin Treatment","Baalo me frizz bahut hai","Contacted",2],
+ ["Meera Joshi","9822055667","Hair Spa","","Converted",4],["Kajal Verma","9822077889","Haircut & Styling","sunday ko bheed hoti hai kya, pehle se time mil jayega?","New",1]]},
+"apex-coaching":{slug:"apex-coaching",name:"Apex Coaching Academy",category:"Coaching Institute",timing:"Mon–Sat, 7 AM – 9 PM",location:"Kolar Road, Bhopal",
+ services:[["Class 10 Maths",1500],["JEE Foundation",3500],["NEET Biology",3000],["Spoken English",999],["Class 12 Physics",2000]],
+ chips:["JEE ki fees kitni hai?","Demo class milegi kya?","What are batch timings?","Spoken English course chahiye"],
+ seed:[["Vikash Yadav","9425011223","JEE Foundation","Beta class 11 me hai, demo class chahiye","New",1],["Pooja Rani","9425033445","Spoken English","Job interview ke liye seekhna hai","Contacted",3],
+ ["Sandeep Tiwari","9425055667","Class 10 Maths","Board exam ki taiyari","Converted",6],["Imran Sheikh","9425077889","NEET Biology","fees installment me de sakte hain kya sir","New",0],
+ ["Neha Gupta","9425099001","Class 12 Physics","","Contacted",5]]}
+};
+
+let current="glowcare-dental", apiMode=null, token="", adminPass="", leadsCache=[];
+const biz=()=>BUSINESSES[current];
+function loadSettings(){
+  try{const s=JSON.parse(localStorage.getItem("lm_settings_"+current));
+    if(s){Object.assign(biz(),s)}}catch(e){}
+}
+function scoreLead(service,message){
+  const svc=biz().services.find(s=>s[0].toLowerCase()===String(service).toLowerCase());
+  let score=10;const price=svc?svc[1]:0;
+  if(price>=10000)score+=30;else if(price>=4000)score+=20;else if(price>=1000)score+=10;
+  const t=String(message||"").toLowerCase();
+  [["urgent",25],["dard",20],["shaadi",20],["today",15],["aaj",15],["book",15],["appointment",15],["emi",10],["demo",10],["trial",10],["interview",10],["exam",10]]
+    .forEach(([k,p])=>{if(t.includes(k))score+=p});
+  if(String(message||"").trim().length>=20)score+=5;
+  score=Math.min(score,100);
+  return{score,label:score>=55?"hot":score>=35?"warm":"cold"};
+}
+function localLeads(){
+  try{const l=JSON.parse(localStorage.getItem("lm_leads_"+current));if(l)return l}catch(e){}
+  const seeded=biz().seed.map((r,i)=>{const s=scoreLead(r[2],r[3]);
+    return{id:i+1,name:r[0],phone:r[1],service:r[2],message:r[3],status:r[4],score:s.score,score_label:s.label,created_at:daysAgo(r[5])}});
+  saveLocal(seeded);return seeded;
+}
+function saveLocal(l){try{localStorage.setItem("lm_leads_"+current,JSON.stringify(l))}catch(e){}}
+
+/* ---------- business switcher ---------- */
+function renderSwitcher(){
+  document.getElementById("switcher").innerHTML=Object.values(BUSINESSES).map(b=>
+   `<button class="${b.slug===current?"active":""}" onclick="switchBiz('${b.slug}')">${esc(b.category)}<small>${esc(b.name)}</small></button>`).join("");
+}
+function renderBiz(){
+  loadSettings();
+  const b=biz();
+  bizAvatar.textContent=b.name[0];bizName.textContent=b.name;
+  bizMeta.textContent="Online · "+b.location;
+  svcEyebrow.textContent=b.category+" · demo";
+  svcTitle.textContent=b.name+" — services & prices";
+  dashTitle.textContent=b.name+" — leads, ranked by seriousness";
+  services.innerHTML=b.services.map(([n,p])=>
+   `<div class="card"><h3>${esc(n)}</h3><p>Ask the assistant about ${esc(n.toLowerCase())} — or book directly from the chat.</p><div class="price">${inr(p)}</div></div>`).join("");
+  chips.innerHTML=b.chips.map(c=>`<button class="chip" onclick="quick(this.textContent)">${esc(c)}</button>`).join("");
+  lfService.innerHTML=b.services.map(([n])=>`<option>${esc(n)}</option>`).join("")+"<option>General Enquiry</option>";
+  embedCode.textContent=`<script src="https://leadmitra.ai/widget.js" data-business="${b.slug}"><\/script>`;
+  setName.value=b.name;setTiming.value=b.timing;setLocation.value=b.location;
+  setServices.value=b.services.map(([n,p])=>`${n} ₹${p.toLocaleString("en-IN")}`).join("\n");
+  renderSwitcher();
+}
+function switchBiz(slug){
+  current=slug;token="";adminPass="";
+  document.getElementById("dashBody").classList.add("hidden");
+  document.getElementById("csvBtn").classList.add("hidden");
+  msgs.innerHTML="";renderBiz();
+  addMsg(`Hello! Welcome to ${biz().name}. Ask me about services, prices or timings — Hindi me bhi pooch sakte hain.`,"bot");
+}
+
+/* ---------- chat ---------- */
+const msgs=document.getElementById("msgs");
+function addMsg(text,who){const d=document.createElement("div");d.className="msg "+who;d.textContent=text;msgs.appendChild(d);msgs.scrollTop=msgs.scrollHeight}
+function localReply(message){
+  const b=biz(),t=message.toLowerCase();
+  const hindi=["kya","hai","chahiye","kitna","kab","kahan","mujhe","karwana","milega","milegi"].some(h=>t.includes(h));
+  for(const [n,p] of b.services){
+    if(n.toLowerCase().split(" ").some(w=>w.length>3&&t.includes(w)))
+      return{reply:hindi?`${n} ${inr(p)} hai. Booking karni hai? Naam aur mobile number bhej dijiye, team call kar legi.`
+                         :`${n} is ${inr(p)}. Would you like to book? Share your name and mobile number and our team will call you back.`,ask_lead:true};
+  }
+  if(/price|cost|charge|kitna|kitni|rate|fees/.test(t))
+    return{reply:(hindi?"Hamari services: ":"Our services: ")+b.services.map(([n,p])=>`${n} ${inr(p)}`).join(", ")+".",ask_lead:false};
+  if(/time|timing|open|kab|hours|sunday|batch/.test(t))
+    return{reply:hindi?`Hum ${b.timing} khule hain.`:`We are open ${b.timing}.`,ask_lead:false};
+  if(/where|location|address|kahan|pata/.test(t))
+    return{reply:hindi?`Hum ${b.location} par hain.`:`We are at ${b.location}.`,ask_lead:false};
+  if(/book|appointment|slot|chahiye|karwana|visit|demo|trial|milega/.test(t))
+    return{reply:hindi?"Bilkul! Naam, mobile number aur service bhej dijiye — call par confirm kar denge."
+                      :"Sure! Share your name, mobile number and the service you need — we will confirm on call.",ask_lead:true};
+  if(/hi|hello|namaste|hey/.test(t))
+    return{reply:hindi?`Namaste! ${b.name} me swagat hai. Service, price ya timing poochiye.`
+                      :`Hello! Welcome to ${b.name}. Ask me about services, prices or timings.`,ask_lead:false};
+  return{reply:hindi?"Main service, price, timing aur booking me madad kar sakti hu. Number chhod dijiye, team call kar legi."
+                    :"I can help with services, prices, timings and bookings. Leave your number and our team will call you.",ask_lead:true};
+}
+async function sendChat(text){
+  addMsg(text,"me");let out;
+  if(apiMode!==false){
+    try{const r=await fetch(`/api/businesses/${current}/chat`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({message:text})});
+      if(!r.ok)throw 0;out=await r.json();apiMode=true}catch(e){apiMode=false}
+  }
+  if(!out)out=localReply(text);
+  setTimeout(()=>{addMsg(out.reply,"bot");
+    if(out.ask_lead)document.getElementById("leadForm").classList.add("show")},320);
+}
+function quick(t){sendChat(t)}
+document.getElementById("chatForm").onsubmit=e=>{e.preventDefault();
+  const i=document.getElementById("chatInput");if(!i.value.trim())return;
+  sendChat(i.value.trim());i.value=""};
+
+document.getElementById("leadForm").onsubmit=async e=>{
+  e.preventDefault();
+  const lead={name:lfName.value.trim(),phone:lfPhone.value.replace(/\D/g,"").replace(/^91(?=\d{10}$)/,""),
+              service:lfService.value,message:lfMsg.value.trim()};
+  if(lead.name.length<2)return addMsg("Please enter your name.","bot");
+  if(!/^[6-9]\d{9}$/.test(lead.phone))return addMsg("Please enter a valid 10-digit mobile number.","bot");
+  let saved=false,note="";
+  if(apiMode!==false){
+    try{const r=await fetch(`/api/businesses/${current}/leads`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(lead)});
+      if(r.ok){const d=await r.json();note=d.deduped?" (updated your earlier enquiry)":"";saved=true;apiMode=true}else apiMode=false}catch(err){apiMode=false}
+  }
+  if(!saved){
+    const l=localLeads();const s=scoreLead(lead.service,lead.message);
+    const dup=l.find(x=>x.phone===lead.phone&&x.created_at===today());
+    if(dup){Object.assign(dup,lead,{score:s.score,score_label:s.label});note=" (updated your earlier enquiry)"}
+    else l.unshift({id:Date.now(),status:"New",score:s.score,score_label:s.label,created_at:today(),...lead});
+    saveLocal(l);
+  }
+  document.getElementById("leadForm").classList.remove("show");
+  addMsg(`Thank you, ${lead.name.split(" ")[0]}! Your ${lead.service} request is saved${note}. Our team will call ${lead.phone} shortly.`,"bot");
+  e.target.reset();
+  if(adminPass||token)loadDashboard();
+};
+
+/* ---------- dashboard ---------- */
+async function loadDashboard(){
+  let leads;
+  if(apiMode!==false){
+    try{
+      if(!token){
+        const lr=await fetch("/api/auth/login",{method:"POST",headers:{"Content-Type":"application/json"},
+          body:JSON.stringify({slug:current,password:adminPass})});
+        if(lr.status===401){addMsg("Wrong dashboard password.","bot");return}
+        if(!lr.ok)throw 0;token=(await lr.json()).token;
+      }
+      const r=await fetch(`/api/businesses/${current}/leads`,{headers:{Authorization:"Bearer "+token}});
+      if(!r.ok)throw 0;leads=await r.json();apiMode=true;
+    }catch(e){apiMode=false}
+  }
+  if(!leads){
+    if(adminPass!=="demo123"){addMsg("Wrong dashboard password.","bot");return}
+    leads=localLeads();
+  }
+  leadsCache=leads.slice().sort((a,b)=>(b.score||0)-(a.score||0));
+  document.getElementById("dashBody").classList.remove("hidden");
+  document.getElementById("csvBtn").classList.remove("hidden");
+  renderStats();renderLeads();
+}
+function priceOf(service){const s=biz().services.find(x=>x[0].toLowerCase()===String(service).toLowerCase());return s?s[1]:0}
+function renderStats(){
+  const l=leadsCache,total=l.length,
+    conv=l.filter(x=>x.status==="Converted"),fresh=l.filter(x=>x.status==="New"),
+    hot=l.filter(x=>x.score_label==="hot"&&x.status!=="Converted"&&x.status!=="Lost"),
+    revenue=conv.reduce((a,x)=>a+priceOf(x.service),0),
+    pipeline=l.filter(x=>["New","Contacted"].includes(x.status)).reduce((a,x)=>a+priceOf(x.service),0);
+  stats.innerHTML=[[total,"Total leads"],[fresh.length,"New — needs a call"],[hot.length,"Hot leads"],
+    [(total?Math.round(1000*conv.length/total)/10:0)+"%","Conversion rate"],[inr(pipeline),"Pipeline value"]]
+    .map(([v,s])=>`<div class="stat"><b>${esc(v)}</b><small>${esc(s)}</small></div>`).join("");
+  pipelineEl();
+  const bySvc={};l.forEach(x=>bySvc[x.service]=(bySvc[x.service]||0)+1);
+  const max=Math.max(1,...Object.values(bySvc));
+  serviceBars.innerHTML=Object.entries(bySvc).sort((a,b)=>b[1]-a[1]).map(([s,c])=>
+    `<div class="bar-row"><span>${esc(s)}</span><div class="bar"><i style="width:${100*c/max}%"></i></div><b>${c}</b></div>`).join("");
+  const days=[...Array(7)].map((_,i)=>daysAgo(6-i));
+  const counts=days.map(d=>l.filter(x=>String(x.created_at||"").slice(0,10)===d).length);
+  const dmax=Math.max(1,...counts);
+  dayChart.innerHTML=days.map((d,i)=>`<div class="day"><b>${counts[i]}</b><i style="height:${Math.max(5,80*counts[i]/dmax)}px"></i>${d.slice(8)}/${d.slice(5,7)}</div>`).join("");
+}
+function pipelineEl(){
+  const stages=["New","Contacted","Converted","Lost"];
+  pipeline.innerHTML=stages.map(s=>`<span class="pipe">${s}: <b>${leadsCache.filter(x=>x.status===s).length}</b></span>`).join("");
+}
+function renderLeads(){
+  const q=(document.getElementById("searchBox").value||"").toLowerCase();
+  const st=document.getElementById("statusFilter").value;
+  const rows=leadsCache.filter(x=>(!st||x.status===st)&&
+    (!q||(x.name+" "+x.phone+" "+x.service).toLowerCase().includes(q)));
+  leadRows.innerHTML=rows.length?rows.map(x=>`<tr>
+    <td><b>${esc(x.name)}</b><br><small style="color:#a9c2bd">${esc(x.phone)}</small></td>
+    <td>${esc(x.service)}<br><small style="color:#a9c2bd">${inr(priceOf(x.service))}</small></td>
+    <td>${esc(x.message||"—")}</td>
+    <td><span class="badge ${esc(x.score_label||"cold")}">${esc((x.score_label||"cold").toUpperCase())} ${x.score??""}</span></td>
+    <td><select class="status" onchange="setStatus(${x.id},this.value)">
+      ${["New","Contacted","Converted","Lost"].map(s=>`<option ${s===x.status?"selected":""}>${s}</option>`).join("")}</select></td>
+    <td><a class="wa" target="_blank" rel="noopener" href="https://wa.me/91${esc(x.phone)}?text=${encodeURIComponent("Hello "+x.name.split(" ")[0]+", this is "+biz().name+" regarding your "+x.service+" enquiry.")}">WhatsApp →</a></td></tr>`).join("")
+   :`<tr><td colspan="6" style="color:#a9c2bd">No leads match. Capture one from the chat above.</td></tr>`;
+}
+async function setStatus(id,status){
+  if(apiMode&&token){
+    await fetch(`/api/leads/${id}/status`,{method:"PATCH",
+      headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},
+      body:JSON.stringify({status})});
+  }else{
+    const l=localLeads();const x=l.find(v=>v.id===id);if(x)x.status=status;saveLocal(l);
+  }
+  const c=leadsCache.find(v=>v.id===id);if(c)c.status=status;
+  renderStats();renderLeads();
+}
+document.getElementById("loginForm").onsubmit=e=>{e.preventDefault();
+  adminPass=document.getElementById("adminPass").value;token="";loadDashboard()};
+document.getElementById("csvBtn").onclick=async()=>{
+  if(apiMode&&token){
+    const r=await fetch(`/api/businesses/${current}/export.csv`,{headers:{Authorization:"Bearer "+token}});
+    download(await r.blob(),"leads.csv");return;
+  }
+  const rows=[["id","name","phone","service","message","status","score","score_label","created_at"],
+    ...leadsCache.map(x=>[x.id,x.name,x.phone,x.service,x.message,x.status,x.score,x.score_label,x.created_at])];
+  const csv=rows.map(r=>r.map(c=>`"${String(c??"").replace(/"/g,'""')}"`).join(",")).join("\n");
+  download(new Blob([csv],{type:"text/csv"}),current+"-leads.csv");
+};
+function download(blob,name){const a=document.createElement("a");
+  a.href=URL.createObjectURL(blob);a.download=name;a.click();URL.revokeObjectURL(a.href)}
+
+/* ---------- settings + embed ---------- */
+async function saveSettings(){
+  const services=setServices.value.split("\n").map(line=>{
+    const m=line.trim().match(/^(.*?)\s*₹\s*([\d,]+)$/);
+    return m?[m[1].trim(),parseInt(m[2].replace(/,/g,""))]:null}).filter(Boolean);
+  if(!services.length){setSaved.textContent="Add at least one service";return}
+  Object.assign(biz(),{name:setName.value.trim()||biz().name,timing:setTiming.value.trim(),
+    location:setLocation.value.trim(),services});
+  try{localStorage.setItem("lm_settings_"+current,JSON.stringify(
+    {name:biz().name,timing:biz().timing,location:biz().location,services}))}catch(e){}
+  if(apiMode&&token){
+    await fetch(`/api/businesses/${current}/settings`,{method:"PUT",
+      headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},
+      body:JSON.stringify({name:biz().name,timing:biz().timing,location:biz().location,
+        services:services.map(([n,p])=>`${n} ₹${p.toLocaleString("en-IN")}`).join("|")})});
+  }
+  renderBiz();renderStats();
+  setSaved.textContent="Saved ✓ Ask the assistant now";
+  addMsg(`Settings updated. I will now answer as ${biz().name} with the new prices.`,"bot");
+  setTimeout(()=>setSaved.textContent="",3500);
+}
+async function copyEmbed(){
+  try{await navigator.clipboard.writeText(embedCode.textContent);copied.textContent="Copied ✓"}
+  catch(e){copied.textContent="Select & copy manually"}
+  setTimeout(()=>copied.textContent="",2500);
+}
+
+/* ---------- ROI ---------- */
+function calcRoi(){
+  const enq=+rEnq.value,ticket=+rTicket.value,lost=+rLost.value,conv=+rConv.value;
+  oEnq.textContent=enq;oTicket.textContent=inr(ticket);oLost.textContent=lost+"%";oConv.textContent=conv+"%";
+  const recovered=enq*lost/100,customers=recovered*conv/100,amount=Math.round(customers*ticket);
+  roiAmt.textContent=inr(amount);
+  roiText.textContent=`That's about ${Math.round(recovered)} enquiries recovered and ${customers.toFixed(1)} extra customers a month — against a ₹1,999 Growth plan, a ${Math.max(1,Math.round(amount/1999))}× return.`;
+}
+
+/* init */
+renderBiz();calcRoi();
+addMsg("Hello! Welcome to GlowCare Dental Clinic. Ask me about services, prices or timings — Hindi me bhi pooch sakte hain.","bot");
+</script>
+</body>
+</html>
