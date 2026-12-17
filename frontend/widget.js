@@ -63,7 +63,7 @@
     '  <button type="submit">Request a callback</button></form>' +
     '  <form class="form"><input name="text" placeholder="Ask about services, prices, timings…" maxlength="500" autocomplete="off" aria-label="Your message">' +
     '  <button class="send" type="submit">Send</button></form>' +
-    '  <div class="credit">Powered by LeadMitra AI</div></div>';
+    '  <div class="credit">Powered by LeadMitra AI · Your number is used only for the callback you request.</div></div>';
 
   var $ = function (s) { return root.querySelector(s); };
   var panel = $(".panel"), msgs = $(".msgs"), chipsBox = $(".chips"), leadForm = $(".lead");

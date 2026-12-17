@@ -208,6 +208,7 @@ footer{padding:36px 0;color:var(--muted);font-size:13.5px;border-top:1px solid v
           <label class="sr" for="lfService">Service</label><select id="lfService"></select>
           <input id="lfMsg" placeholder="Any message (optional)" maxlength="300">
           <button class="btn gold" type="submit">Request a callback</button>
+          <p style="grid-column:1/-1;font-size:11.5px;color:var(--muted)">By sending, you agree the business may call/WhatsApp you about this enquiry. Your number is used only for this follow-up.</p>
         </form>
         <form class="chat-form" id="chatForm">
           <label class="sr" for="chatInput">Your message</label><input id="chatInput" placeholder="Ask about services, prices, timings…" maxlength="500" autocomplete="off">
@@ -311,7 +312,7 @@ footer{padding:36px 0;color:var(--muted);font-size:13.5px;border-top:1px solid v
         <div class="two">
           <div class="panel">
             <h3>Business settings</h3>
-            <p>Edit and save — the chatbot uses these answers immediately. One service per line, format: <b>Name ₹price</b></p>
+            <p>Edit and save — the chatbot uses these answers immediately. One service per line, format: <b>Name ₹price</b>. In the public demo, changes auto-reset so the shared demo stays clean.</p>
             <label>BUSINESS NAME</label><input id="setName">
             <label>TIMINGS</label><input id="setTiming">
             <label>LOCATION</label><input id="setLocation">
@@ -330,7 +331,7 @@ footer{padding:36px 0;color:var(--muted);font-size:13.5px;border-top:1px solid v
         </div>
         <div class="panel">
           <h3>Setup requests (for Raish)</h3>
-          <p>Businesses that filled the "Request free setup" form. These are separate from customer leads above. In the public demo the same password opens this list; in production it has its own private password.</p>
+          <p>Businesses that filled the "Request free setup" form. These contain real phone numbers, so this list is locked behind a private admin password — the public demo password never opens it.</p>
           <div id="setupList" style="margin-top:14px"></div>
         </div>
       </div>
@@ -398,19 +399,20 @@ footer{padding:36px 0;color:var(--muted);font-size:13.5px;border-top:1px solid v
           <option>Coaching Institute</option><option>Clinic / Doctor</option><option>Local Shop / Service</option><option>Other</option></select></label>
         <label>Mobile number *<input id="suPhone" inputmode="numeric" maxlength="15" required autocomplete="tel"></label>
         <label>Email (optional)<input id="suEmail" type="email" maxlength="120" autocomplete="email"></label>
-        <label>City<input id="suCity" maxlength="80" placeholder="Bhopal"></label>
+        <label>City (optional)<input id="suCity" maxlength="80" placeholder="Bhopal"></label>
         <label>Your website (optional)<input id="suWeb" maxlength="200" placeholder="yourshop.in"></label>
-        <label>Plan you are thinking of
+        <label>Plan you are thinking of (optional)
           <select id="suPlan"><option>Not sure yet</option><option>Starter ₹999</option>
           <option>Growth ₹1,999</option><option>Multi-outlet ₹3,999</option></select></label>
-        <label>What do you want?
+        <label>What do you want? (optional)
           <select id="suKind"><option value="setup">Free setup</option>
           <option value="trial">14-day free trial</option><option value="demo">Book a demo call</option></select></label>
-        <label>Best time to call<input id="suTime" maxlength="80" placeholder="e.g. after 6 PM"></label>
-        <label class="full">Anything I should know? (services, prices, special need)
+        <label>Best time to call (optional)<input id="suTime" maxlength="80" placeholder="e.g. after 6 PM"></label>
+        <label class="full">Anything I should know? (optional — services, prices, special need)
           <textarea id="suReq" maxlength="1000" rows="3"></textarea></label>
         <label class="full consent"><input type="checkbox" id="suConsent" required>
           <span>Yes, Raish may call or WhatsApp me on this number about LeadMitra. *</span></label>
+        <label class="full" style="font-weight:400;color:var(--muted);font-size:12.5px">Your details are used only to contact you about setup. They are not sold or shared, and you can ask for them to be deleted any time.</label>
       </div>
       <button class="btn gold" type="submit" id="suBtn" style="margin-top:20px">Send request</button>
       <div class="form-msg" id="suMsg" role="status"></div>
@@ -487,46 +489,7 @@ const BUSINESSES={
 let current="glowcare-dental", apiMode=null, token="", adminPass="", leadsCache=[], chatContext={}, detailId=null;
 const STATUSES=["New","Contacted","Follow-up","Qualified","Converted","Lost"];
 const biz=()=>BUSINESSES[current];
-function loadSettings(){
-  try{const s=JSON.parse(localStorage.getItem("lm_settings_"+current));
-    if(s){Object.assign(biz(),s)}}catch(e){}
-}
-function scoreLead(service,message){
-  const svc=biz().services.find(s=>s[0].toLowerCase()===String(service).toLowerCase());
-  let score=10;const price=svc?svc[1]:0,reasons=[];
-  if(service&&String(service).toLowerCase()!=="general enquiry")reasons.push("Asked about a specific service ("+service+")");
-  if(price>=10000){score+=30;reasons.push("High-value service")}
-  else if(price>=4000){score+=20;reasons.push("Mid/high-value service")}
-  else if(price>=1000)score+=10;
-  const t=String(message||"").toLowerCase();
-  [["urgent",25,"Said it is urgent"],["dard",20,"In pain / discomfort"],["shaadi",20,"Wedding coming up"],
-   ["today",15,"Wants it today"],["aaj",15,"Wants it today"],["kal",10,"Wants it tomorrow"],
-   ["book",15,"Asked to book"],["appointment",15,"Asked for an appointment"],["slot",10,"Asked for a slot"],
-   ["emi",10,"Asked about EMI/installments"],["installment",10,"Asked about EMI/installments"],
-   ["demo",10,"Asked for a demo class"],["trial",10,"Asked for a trial"],
-   ["interview",10,"Interview coming up"],["exam",10,"Exam coming up"],
-   ["callback",15,"Asked for a callback"],["call karo",15,"Asked for a callback"]]
-    .forEach(([k,p,why])=>{if(t.includes(k)){score+=p;if(!reasons.includes(why))reasons.push(why)}});
-  if(String(message||"").trim().length>=20){score+=5;reasons.push("Gave details in the message")}
-  score=Math.min(score,100);
-  return{score,label:score>=55?"hot":score>=35?"warm":"cold",reasons};
-}
-function localLeads(){
-  try{const l=JSON.parse(localStorage.getItem("lm_leads_"+current));if(l)return l}catch(e){}
-  const seeded=biz().seed.map((r,i)=>{const s=scoreLead(r[2],r[3]);
-    return{id:i+1,name:r[0],phone:r[1],service:r[2],message:r[3],status:r[4],score:s.score,score_label:s.label,
-      score_reasons:s.reasons,estimated_value:priceOf(r[2]),follow_up_date:"",notes:"",created_at:daysAgo(r[5])}});
-  saveLocal(seeded);return seeded;
-}
-function saveLocal(l){try{localStorage.setItem("lm_leads_"+current,JSON.stringify(l))}catch(e){}}
-
-/* ---------- business switcher ---------- */
-function renderSwitcher(){
-  document.getElementById("switcher").innerHTML=Object.values(BUSINESSES).map(b=>
-   `<button class="${b.slug===current?"active":""}" onclick="switchBiz('${b.slug}')">${esc(b.category)}<small>${esc(b.name)}</small></button>`).join("");
-}
 function renderBiz(){
-  loadSettings();
   const b=biz();
   bizAvatar.textContent=b.name[0];bizName.textContent=b.name;
   bizMeta.textContent="Online · "+b.location;
@@ -556,151 +519,6 @@ function switchBiz(slug){
 /* ---------- chat ---------- */
 const msgs=document.getElementById("msgs");
 function addMsg(text,who){const d=document.createElement("div");d.className="msg "+who;d.textContent=text;msgs.appendChild(d);msgs.scrollTop=msgs.scrollHeight}
-/* Local demo mode mirrors the backend chat engine: phrase/alias matching
-   with word boundaries, so "teeth whitening" can never return the
-   cleaning price, in either mode. */
-const ALIASES={
- "teeth cleaning":["daant saaf","daant safai","teeth clean","cleaning","दांत साफ","दांतों की सफाई","सफाई"],
- "root canal":["rct","root canal treatment","दांत की नस"],
- "braces":["ब्रेसेस","teeth alignment"],
- "teeth whitening":["whitening","daant safed","daant white","दांत सफेद"],
- "dental implant":["implant","इम्प्लांट"],
- "haircut & styling":["haircut","hair cut","baal katwana","ladies haircut","बाल कटवाना","हेयरकट"],
- "hair spa":["बालों का स्पा"],
- "keratin treatment":["keratin","केराटिन"],
- "bridal makeup":["bridal","dulhan makeup","shaadi makeup","दुल्हन मेकअप","ब्राइडल"],
- "manicure & pedicure":["manicure","pedicure","mani pedi","मैनीक्योर","पैडीक्योर"],
- "class 10 maths":["class 10","10th maths","dasvi","maths","math","कक्षा 10","गणित"],
- "jee foundation":["jee","iit","जेईई"],
- "neet biology":["neet","नीट"],
- "spoken english":["english speaking","angrezi bolna","english seekhna","स्पोकन इंग्लिश"],
- "class 12 physics":["class 12","12th physics","physics","फिजिक्स"]};
-const GENERIC=new Set(["teeth","hair","class","treatment","styling","foundation","biology","english","makeup"]);
-const norm=t=>String(t).toLowerCase().replace(/&/g," and ").replace(/[^\w\s\u0900-\u097F]/g," ").replace(/\s+/g," ").trim();
-const phraseIn=(ph,text)=>new RegExp("(?<!\\w)"+ph.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")+"(?!\\w)").test(text);
-function matchServices(message){
-  const text=norm(message),tokens=new Set(text.split(" ")),owners={};
-  biz().services.forEach(([n])=>new Set(norm(n).split(" ")).forEach(w=>owners[w]=(owners[w]||0)+1));
-  const scored=[];
-  for(const [name,price] of biz().services){
-    const n=norm(name);let score=0;
-    if(phraseIn(n,text))score=100+n.length;
-    else{
-      (ALIASES[name.toLowerCase()]||[]).forEach(a=>{if(phraseIn(norm(a),text))score=Math.max(score,90+a.length)});
-      const words=n.split(" ").filter(w=>w!=="and");
-      if(words.length&&words.every(w=>tokens.has(w)))score=Math.max(score,80);
-      words.forEach(w=>{if(tokens.has(w)&&w.length>3&&!GENERIC.has(w)&&owners[w]===1)score=Math.max(score,60)});
-    }
-    if(score)scored.push({name,price,score});
-  }
-  return scored.sort((a,b)=>b.score-a.score);
-}
-function localReply(message){
-  const b=biz(),text=norm(message),tokens=new Set(text.split(" "));
-  const dev=/[\u0900-\u097F]/.test(message);
-  const hindi=dev||["kya","hai","chahiye","kitna","kitni","kitne","kab","kahan","mujhe","karwana","milega","milegi","lagega","sakta","nahi","dete","kaise"].some(h=>tokens.has(h));
-  const last=b.services.find(([n])=>n.toLowerCase()===String(chatContext.last_service||"").toLowerCase());
-  const pick=(en,hi,dv)=>dev&&dv?dv:(hindi?hi:en);
-  const has=(...ps)=>ps.some(p=>phraseIn(norm(p),text));
-  const listing=b.services.map(([n,p])=>`${n} ${inr(p)}`).join(", ");
-  const out=(reply,intent,ask_lead,service,suggestions)=>({reply,intent,ask_lead:!!ask_lead,
-    service:service?service[0]||service.name:null,suggestions:suggestions||[],
-    context:{last_service:(service?(service[0]||service.name):(last?last[0]:null)),last_intent:intent}});
-  const bookSug=[pick("I want to book","Booking karni hai"),pick("What are your timings?","Timing kya hai?")];
-  if(has("restart","start again","phir se shuru","reset")){
-    chatContext={};
-    return{reply:pick(`Sure, fresh start. Welcome to ${b.name}.`,`Bilkul, nayi shuruaat. ${b.name} me swagat hai.`),
-      intent:"restart",ask_lead:false,service:null,suggestions:[],context:{last_service:null,last_intent:"restart"}};
-  }
-  if(has("human","doctor se baat","baat karni hai","call me","call karo","number do","contact number"))
-    return out(pick("Of course. Share your name and mobile number below and our team will call you back.",
-      "Bilkul. Neeche apna naam aur mobile number bhej dijiye, team aapko call kar legi.",
-      "बिल्कुल। नीचे अपना नाम और मोबाइल नंबर भेज दीजिए, टीम आपको कॉल कर लेगी।"),"human_handoff",true,last);
-  if(has("dawai","medicine","tablet","sujan","bleeding","infection"))
-    return out(pick("I can't advise on treatment — the doctor needs to see it first. Share your number and we will call you to fix a visit.",
-      "Ilaaj par main salah nahi de sakti — doctor ko pehle dekhna hoga. Number bhej dijiye, visit fix karne ke liye call karenge."),"medical_guard",true);
-  if(has("party makeup")){
-    const bridal=b.services.find(([n])=>n.toLowerCase().includes("bridal"));
-    return out(pick(`Party makeup isn't in our price list, so I won't quote it.${bridal?" Bridal Makeup is "+inr(bridal[1])+".":""} Share your number and our team will confirm.`,
-      `Party makeup hamari price list me nahi hai, isliye daam nahi bolungi.${bridal?" Bridal Makeup "+inr(bridal[1])+" hai.":""} Number bhej dijiye, team confirm kar degi.`),"out_of_scope",true,bridal);
-  }
-  const matches=matchServices(message),strong=matches.filter(m=>m.score>=80);
-  const wantsPrice=has("price","cost","charge","charges","kitna","kitni","kitne","rate","fees","fee","kharcha","कितना","कितनी","फीस");
-  const wantsBook=has("book","booking","appointment","slot","karwana","karwani","chahiye","visit","aana hai");
-  if(strong.length>=2){
-    const[a,bb]=strong;
-    return out(pick(`${a.name} is ${inr(a.price)} and ${bb.name} is ${inr(bb.price)}. Together that is ${inr(a.price+bb.price)}. Which one would you like to book?`,
-      `${a.name} ${inr(a.price)} hai aur ${bb.name} ${inr(bb.price)}. Dono mila ke ${inr(a.price+bb.price)} hoga. Kaunsi booking karni hai?`),"comparison",true,a);
-  }
-  if(matches.length&&matches[0].score>=60&&(matches.length===1||matches[0].score-matches[1].score>=15)){
-    const svc=matches[0];
-    if(wantsBook&&!wantsPrice)
-      return out(pick(`Sure, ${svc.name} (${inr(svc.price)}). Share your name and mobile number below — our team will call to confirm the time. I can't confirm a slot from here.`,
-        `Bilkul, ${svc.name} (${inr(svc.price)}). Neeche naam aur mobile number bhej dijiye — team call karke time confirm karegi. Slot main yahan se confirm nahi kar sakti.`),"booking",true,svc);
-    return out(pick(`${svc.name} is ${inr(svc.price)}. Would you like to book? Share your name and mobile number and our team will call you back.`,
-      `${svc.name} ${inr(svc.price)} hai. Booking karni hai? Naam aur mobile number bhej dijiye, team call kar legi.`,
-      `${svc.name} ${inr(svc.price)} है। बुकिंग करनी है? नाम और मोबाइल नंबर भेज दीजिए, टीम कॉल कर लेगी।`),"service_price",true,svc,bookSug);
-  }
-  if(matches.length&&matches[0].score>=40){
-    const names=matches.slice(0,2).map(m=>m.name);
-    return out(names.length===2
-      ?pick(`Just to be sure — do you mean ${names[0]} or ${names[1]}?`,`Pakka kar lun — aapka matlab ${names[0]} hai ya ${names[1]}?`)
-      :pick(`Do you mean ${names[0]}?`,`Kya aapka matlab ${names[0]} hai?`),"clarify",false,null,names);
-  }
-  if(has("kitna time","time lagega","time lagta","duration","kitni der")){
-    if(last)return out(pick(`For ${last[0]}, the exact time depends on your case — our team will confirm on call. Share your number below.`,
-      `${last[0]} me kitna time lagega, ye aapke case par hai — team call par confirm kar degi. Neeche number bhej dijiye.`),"followup_duration",true,last);
-    return out(pick("Which service do you mean? "+listing+".","Kaunsi service ke baare me? "+listing+"."),"clarify",false,null,b.services.slice(0,3).map(x=>x[0]));
-  }
-  if(!(has("appointment")&&has("chahiye"))&&
-     (has("slot milega","slot hai","kal aa","aaj aa","kal ka","aaj ka","appointment milega")||
-     ((has("kal","aaj","tomorrow","today"))&&has("hai","milega","possible","available"))))
-    return out(pick("I can't see live slots, so I won't promise one. Share your name and number — our team will call and confirm availability.",
-      "Live slot main nahi dekh sakti, isliye pakka wala jhooth nahi bolungi. Naam aur number bhej dijiye — team call karke availability confirm karegi."),"availability",true,last);
-  if(has("discount","offer","kam karo","sasta","छूट"))
-    return out(pick("I don't have a discount to offer from here, and I won't invent one. Share your number and our team will tell you the best they can do.",
-      "Yahan se main discount nahi de sakti, aur bana ke bhi nahi bolungi. Number bhej dijiye, team best possible bata degi."),"discount",true,last);
-  if(has("payment","pay kaise","upi","card","cash","installment","kist","emi","भुगतान","किस्त"))
-    return out(pick("Payment options are confirmed by our team on call — I don't want to promise something that isn't set up. Share your number below.",
-      "Payment ke options team call par confirm karegi — jo setup hi nahi hai, uska vaada nahi karungi. Neeche number bhej dijiye."),"payment",true,last);
-  if(has("home service","ghar par","ghar aa","home visit"))
-    return out(pick("Home service isn't in our listed services, so I can't confirm it. Share your number and our team will check.",
-      "Home service hamari list me nahi hai, isliye confirm nahi kar sakti. Number bhej dijiye, team check karke bata degi."),"out_of_scope",true);
-  if(has("demo class","demo milegi","demo milega","trial class","free class"))
-    return out(pick("Demo class requests go to our team — share your name and number and they will call to fix a time.",
-      "Demo class ke liye team ko bolna padega — naam aur number bhej dijiye, wo call karke time fix kar denge."),"demo_request",true,last);
-  if(has("batch kab","batch start","admission","join karna","enroll"))
-    return out(pick(`Batch and admission details change, so our team confirms them on call. We are open ${b.timing}. Share your number below.`,
-      `Batch aur admission ki jaankari badalti rehti hai, team call par confirm karti hai. Hum ${b.timing} khule hain. Neeche number bhej dijiye.`),"admission",true,last);
-  if(has("time","timing","timings","open","khula","khule","hours","sunday","ravivaar","batch timing","समय","रविवार")){
-    const sun=has("sunday","ravivaar","रविवार"),tl=b.timing.toLowerCase();
-    if(sun&&tl.includes("all days"))return out(pick(`Yes, we are open on Sunday too. Timings: ${b.timing}.`,`Haan, Sunday ko bhi khula hai. Timing: ${b.timing}.`),"timing",false,null,bookSug);
-    if(sun&&tl.includes("mon"))return out(pick(`We are closed on Sunday. Timings: ${b.timing}.`,`Sunday ko band rehta hai. Timing: ${b.timing}.`),"timing",false,null,bookSug);
-    return out(pick(`We are open ${b.timing}.`,`Hum ${b.timing} khule hain.`,`हम ${b.timing} खुले हैं।`),"timing",false,null,bookSug);
-  }
-  if(has("where","location","address","kahan","kaha","pata","कहाँ","पता"))
-    return out(pick(`We are at ${b.location}.`,`Hum ${b.location} par hain.`,`हम ${b.location} पर हैं।`),"location",false,null,bookSug);
-  if(has("services","kya kya hai","what do you provide","menu","courses","course available"))
-    return out(pick("Our services: ","Hamari services: ","हमारी services: ")+listing+".","service_list",false,null,b.services.slice(0,3).map(x=>x[0]));
-  if(wantsPrice)
-    return out(pick("Which service? ","Kaunsi service ka? ","कौनसी service का? ")+listing+".","price_list",false,null,b.services.slice(0,3).map(x=>x[0]));
-  if(wantsBook||has("callback","enquiry","inquiry"))
-    return out(pick("Sure! Share your name, mobile number and the service you need — we will confirm on call.",
-      "Bilkul! Naam, mobile number aur service bhej dijiye — call par confirm kar denge."),"booking",true,last);
-  if(has("samajh nahi","samajh ni","nahi samjha","confused","समझ नहीं"))
-    return out(pick("No problem. You can ask me a service price, our timings, or type 'book' and I will take your number for a callback.",
-      "Koi baat nahi. Service ka price poochiye, timing poochiye, ya 'book' likhiye — main number leke callback karwa dungi."),"help",false,null,[b.services[0][0],bookSug[0]]);
-  if(has("thank","thanks","dhanyavaad","shukriya","धन्यवाद"))
-    return out(pick("You're welcome! Anything else — a price, timings, or a booking?",
-      "Dhanyavaad! Aur kuch — price, timing, ya booking?"),"thanks",false,last);
-  if(["hi","hello","hey","hlo","namaste","namaskar","नमस्ते"].some(w=>tokens.has(w)))
-    return out(pick(`Hello! Welcome to ${b.name}. Ask me about services, prices or timings — or type 'book'.`,
-      `Namaste! ${b.name} me swagat hai. Service, price ya timing poochiye — ya 'book' likhiye.`),
-      "greeting",false,null,[b.services[0][0],b.services[1][0],bookSug[0]]);
-  return out(pick("I can help with services, prices, timings and bookings. For anything else, leave your number and our team will call you.",
-    "Main service, price, timing aur booking me madad kar sakti hu. Baaki ke liye number chhod dijiye, team call kar legi."),
-    "fallback",true,last,[b.services[0][0],bookSug[0]]);
-}
 function showSuggestions(list){
   if(!list||!list.length)return;
   chips.innerHTML=list.slice(0,3).map(c=>`<button class="chip" onclick="quick(this.textContent)">${esc(c)}</button>`).join("");
@@ -712,11 +530,10 @@ function preselectService(service){
 }
 async function sendChat(text){
   addMsg(text,"me");let out;
-  if(apiMode!==false){
-    try{const r=await fetch(`/api/businesses/${current}/chat`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({message:text,context:chatContext})});
-      if(!r.ok)throw 0;out=await r.json();apiMode=true}catch(e){apiMode=false}
-  }
-  if(!out)out=localReply(text);
+  try{const r=await fetch(`/api/businesses/${current}/chat`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({message:text,context:chatContext})});
+    if(!r.ok)throw 0;out=await r.json();apiMode=true}
+  catch(e){apiMode=false;
+    addMsg("Sorry, I could not connect to the assistant just now. Please try again in a minute.","bot");return}
   chatContext=out.context||{};
   setTimeout(()=>{addMsg(out.reply,"bot");showSuggestions(out.suggestions);
     if(out.ask_lead){preselectService(out.service);
@@ -734,18 +551,12 @@ document.getElementById("leadForm").onsubmit=async e=>{
   if(lead.name.length<2)return addMsg("Please enter your name.","bot");
   if(!/^[6-9]\d{9}$/.test(lead.phone))return addMsg("Please enter a valid 10-digit mobile number.","bot");
   let saved=false,note="";
-  if(apiMode!==false){
-    try{const r=await fetch(`/api/businesses/${current}/leads`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(lead)});
-      if(r.ok){const d=await r.json();note=d.deduped?" (updated your earlier enquiry)":"";saved=true;apiMode=true}else apiMode=false}catch(err){apiMode=false}
-  }
-  if(!saved){
-    const l=localLeads();const s=scoreLead(lead.service,lead.message);
-    const dup=l.find(x=>x.phone===lead.phone&&x.created_at===today()&&!["Converted","Lost"].includes(x.status));
-    if(dup){Object.assign(dup,lead,{score:s.score,score_label:s.label,score_reasons:s.reasons,estimated_value:priceOf(lead.service)});note=" (updated your earlier enquiry)"}
-    else l.unshift({id:Date.now(),status:"New",score:s.score,score_label:s.label,score_reasons:s.reasons,
-      estimated_value:priceOf(lead.service),follow_up_date:"",notes:"",created_at:today(),...lead});
-    saveLocal(l);
-  }
+  try{const r=await fetch(`/api/businesses/${current}/leads`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(lead)});
+    if(r.ok){const d=await r.json();note=d.deduped?" (updated your earlier enquiry)":"";saved=true;apiMode=true}
+    else{const d=await r.json().catch(()=>null);
+      addMsg((d&&d.error&&d.error.message)||"That did not save. Please check the number and try again.","bot");return}}
+  catch(err){apiMode=false;
+    addMsg("That did not save — connection problem. Your request was NOT recorded, please try again in a minute.","bot");return}
   document.getElementById("leadForm").classList.remove("show");
   addMsg(`Thank you, ${lead.name.split(" ")[0]}! Your ${lead.service} request is saved${note}. Our team will call ${lead.phone} shortly.`,"bot");
   e.target.reset();
@@ -766,23 +577,17 @@ async function loadDashboard(){
   btn.disabled=true;btn.textContent="Opening…";dashError("");
   let leads;
   try{
-    if(apiMode!==false){
-      try{
-        if(!token){
-          const lr=await fetch("/api/auth/login",{method:"POST",headers:{"Content-Type":"application/json"},
-            body:JSON.stringify({slug:current,password:adminPass})});
-          if(lr.status===401){dashError("Wrong dashboard password.");return}
-          if(!lr.ok)throw 0;token=(await lr.json()).token;
-        }
-        const r=await fetch(`/api/businesses/${current}/leads`,{headers:{Authorization:"Bearer "+token}});
-        if(r.status===401){logout("Session expired. Please log in again.");return}
-        if(!r.ok)throw 0;leads=await r.json();apiMode=true;
-      }catch(e){apiMode=false}
-    }
-    if(!leads){
-      if(adminPass!=="demo123"){dashError("Wrong dashboard password.");return}
-      leads=localLeads();
-    }
+    try{
+      if(!token){
+        const lr=await fetch("/api/auth/login",{method:"POST",headers:{"Content-Type":"application/json"},
+          body:JSON.stringify({slug:current,password:adminPass})});
+        if(lr.status===401){dashError("Wrong dashboard password.");return}
+        if(!lr.ok)throw 0;token=(await lr.json()).token;
+      }
+      const r=await fetch(`/api/businesses/${current}/leads`,{headers:{Authorization:"Bearer "+token}});
+      if(r.status===401){logout("Session expired. Please log in again.");return}
+      if(!r.ok)throw 0;leads=await r.json();apiMode=true;
+    }catch(e){apiMode=false;dashError("Could not load the dashboard — connection problem. Please try again.");return}
     leadsCache=leads.slice();
     document.getElementById("loginForm").classList.add("hidden");
     document.getElementById("dashTop").classList.remove("hidden");
@@ -871,17 +676,15 @@ function renderLeads(){
    :`<tr><td colspan="7" style="color:#a9c2bd">No leads match. Capture one from the chat above.</td></tr>`;
 }
 async function patchLead(id,fields){
-  if(apiMode&&token){
+  if(!token){dashError("Please log in again.");return null}
+  try{
     const r=await fetch(`/api/leads/${id}`,{method:"PATCH",
       headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},
       body:JSON.stringify(fields)});
     if(r.status===401){logout("Session expired. Please log in again.");return null}
     if(!r.ok){dashError("That change did not save. Please try again.");return null}
     return await r.json();
-  }
-  const l=localLeads();const x=l.find(v=>v.id===id);
-  if(x){Object.assign(x,fields);saveLocal(l)}
-  return x;
+  }catch(e){dashError("That change did not save — connection problem.");return null}
 }
 async function setStatus(id,status){
   const updated=await patchLead(id,{status});
@@ -962,13 +765,10 @@ async function saveDetail(id){
 async function loadSetupList(){
   const el=document.getElementById("setupList");
   let rows=null;
-  if(apiMode!==false){
-    try{const r=await fetch("/api/setup-enquiries",{headers:{"X-Setup-Password":adminPass}});
-      if(r.ok)rows=await r.json()}catch(e){}
-  }
-  if(!rows){
-    try{rows=JSON.parse(localStorage.getItem("lm_setup_enquiries"))||[]}catch(e){rows=[]}
-  }
+  try{const r=await fetch("/api/setup-enquiries",{headers:{"X-Setup-Password":adminPass}});
+    if(r.ok)rows=await r.json();
+    else{el.innerHTML=`<p style="color:#a9c2bd;font-size:13.5px">Locked. Setup requests contain real phone numbers and open only with the private admin password (LEADMITRA_SETUP_PASSWORD), never the public demo password.</p>`;return}}
+  catch(e){el.innerHTML=`<p style="color:#a9c2bd;font-size:13.5px">Could not load setup requests — connection problem.</p>`;return}
   el.innerHTML=rows.length?rows.map(r=>`<div style="border:1px solid #2b4a46;border-radius:12px;padding:13px 15px;margin-bottom:10px;font-size:13.5px;line-height:1.7">
     <b style="color:#fff">${esc(r.business_name)}</b> · ${esc(r.category)} · ${esc(r.kind)} · ${esc(r.plan||"plan not chosen")}<br>
     ${esc(r.name)} · ${esc(r.phone)}${r.city?" · "+esc(r.city):""}${r.email?" · "+esc(r.email):""}
@@ -981,15 +781,13 @@ document.getElementById("loginForm").onsubmit=e=>{e.preventDefault();
   adminPass=document.getElementById("adminPass").value;token="";loadDashboard()};
 document.getElementById("logoutBtn").onclick=()=>logout("Logged out.");
 document.getElementById("csvBtn").onclick=async()=>{
-  if(apiMode&&token){
+  if(!token){dashError("Please log in again.");return}
+  try{
     const r=await fetch(`/api/businesses/${current}/export.csv`,{headers:{Authorization:"Bearer "+token}});
     if(r.status===401){logout("Session expired. Please log in again.");return}
-    download(await r.blob(),current+"-leads.csv");return;
-  }
-  const rows=[["id","name","phone","service","message","status","score","score_label","estimated_value","follow_up_date","notes","created_at"],
-    ...leadsCache.map(x=>[x.id,x.name,x.phone,x.service,x.message,x.status,x.score,x.score_label,leadValue(x),x.follow_up_date||"",x.notes||"",x.created_at])];
-  const csv=rows.map(r=>r.map(c=>`"${String(c??"").replace(/"/g,'""')}"`).join(",")).join("\n");
-  download(new Blob([csv],{type:"text/csv"}),current+"-leads.csv");
+    if(!r.ok){dashError("CSV export failed. Please try again.");return}
+    download(await r.blob(),current+"-leads.csv");
+  }catch(e){dashError("CSV export failed — connection problem.")}
 };
 function download(blob,name){const a=document.createElement("a");
   a.href=URL.createObjectURL(blob);a.download=name;a.click();URL.revokeObjectURL(a.href)}
@@ -1000,16 +798,19 @@ async function saveSettings(){
     const m=line.trim().match(/^(.*?)\s*₹\s*([\d,]+)$/);
     return m?[m[1].trim(),parseInt(m[2].replace(/,/g,""))]:null}).filter(Boolean);
   if(!services.length){setSaved.textContent="Add at least one service";return}
-  Object.assign(biz(),{name:setName.value.trim()||biz().name,timing:setTiming.value.trim(),
-    location:setLocation.value.trim(),services});
-  try{localStorage.setItem("lm_settings_"+current,JSON.stringify(
-    {name:biz().name,timing:biz().timing,location:biz().location,services}))}catch(e){}
-  if(apiMode&&token){
-    await fetch(`/api/businesses/${current}/settings`,{method:"PUT",
+  if(!token){setSaved.textContent="Please log in again";return}
+  const payload={name:setName.value.trim()||biz().name,timing:setTiming.value.trim(),
+    location:setLocation.value.trim(),
+    services:services.map(([n,p])=>`${n} ₹${p.toLocaleString("en-IN")}`).join("|")};
+  try{
+    const r=await fetch(`/api/businesses/${current}/settings`,{method:"PUT",
       headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},
-      body:JSON.stringify({name:biz().name,timing:biz().timing,location:biz().location,
-        services:services.map(([n,p])=>`${n} ₹${p.toLocaleString("en-IN")}`).join("|")})});
-  }
+      body:JSON.stringify(payload)});
+    if(!r.ok){setSaved.textContent="Did not save — please try again";return}
+    const saved=await r.json();
+    Object.assign(biz(),{name:saved.name,timing:saved.timing,location:saved.location,
+      services:saved.services.map(x=>[x.name,x.price])});
+  }catch(e){setSaved.textContent="Did not save — connection problem";return}
   renderBiz();renderStats();
   setSaved.textContent="Saved ✓ Ask the assistant now";
   addMsg(`Settings updated. I will now answer as ${biz().name} with the new prices.`,"bot");
@@ -1070,21 +871,15 @@ document.getElementById("setupForm").onsubmit=async e=>{
     msg.className="form-msg err";msg.textContent="Please tick the box giving permission to call.";return}
   btn.disabled=true;btn.textContent="Sending…";
   let done=false,note="";
-  if(apiMode!==false){
-    try{const r=await fetch("/api/setup-enquiries",{method:"POST",
-      headers:{"Content-Type":"application/json"},body:JSON.stringify(data)});
-      if(r.ok){done=true;apiMode=true}
-      else{const d=await r.json().catch(()=>null);
-        msg.className="form-msg err";
-        msg.textContent=(d&&d.error&&d.error.message)||"The request did not go through. Please try again.";}
-    }catch(err){apiMode=false}
-  }
-  if(!done&&apiMode===false){
-    try{const list=JSON.parse(localStorage.getItem("lm_setup_enquiries"))||[];
-      list.unshift({...data,created_at_ist:new Date().toLocaleString("en-IN")});
-      localStorage.setItem("lm_setup_enquiries",JSON.stringify(list));done=true;
-      note=" (demo mode: your request was saved in this browser)"}catch(err){}
-  }
+  try{const r=await fetch("/api/setup-enquiries",{method:"POST",
+    headers:{"Content-Type":"application/json"},body:JSON.stringify(data)});
+    if(r.ok){done=true;apiMode=true}
+    else{const d=await r.json().catch(()=>null);
+      msg.className="form-msg err";
+      msg.textContent=(d&&d.error&&d.error.message)||"The request did not go through. Please try again.";}
+  }catch(err){apiMode=false;
+    msg.className="form-msg err";
+    msg.textContent="Connection problem — your request was NOT recorded. Please try again in a minute.";}
   btn.disabled=false;btn.textContent="Send request";
   if(done){
     msg.className="form-msg ok";
