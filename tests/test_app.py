@@ -5,6 +5,7 @@ from pathlib import Path
 
 os.environ["LEADMITRA_DB"] = str(Path(tempfile.mkdtemp()) / "test.db")
 os.environ["LEADMITRA_RATE_CHAT"] = "1000"
+os.environ["LEADMITRA_RATE_LOGIN"] = "1000"  # suite logs in many times
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from fastapi.testclient import TestClient  # noqa: E402
@@ -25,7 +26,8 @@ def login(slug=DENTAL, password="demo123"):
 def test_health_reports_version_and_businesses():
     body = client.get("/api/health").json()
     assert body["status"] == "ok"
-    assert body["version"] == "2.1.0"
+    assert body["version"] == "2.2.0"
+    assert body["database"] == "sqlite"
     assert body["businesses"] == 3
 
 
