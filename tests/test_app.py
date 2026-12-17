@@ -26,7 +26,7 @@ def login(slug=DENTAL, password="demo123"):
 def test_health_reports_version_and_businesses():
     body = client.get("/api/health").json()
     assert body["status"] == "ok"
-    assert body["version"] == "2.2.0"
+    assert body["version"] == "2.3.0"
     assert body["database"] == "sqlite"
     assert body["businesses"] == 3
 
@@ -327,7 +327,7 @@ def test_callback_service_preserved_end_to_end():
     assert any(t["service"] == "Root Canal" for t in stats["top_services"])
 
 
-def test_setup_enquiry_flow_and_separation():
+def test_setup_enquiry_flow_and_separation(monkeypatch):
     payload = {"name": "Owner One", "business_name": "Smile Dental",
                "category": "Dental Clinic", "phone": "9000000011",
                "email": "owner@example.com", "city": "Bhopal",
@@ -344,10 +344,18 @@ def test_setup_enquiry_flow_and_separation():
                        json={**payload, "phone": "123"}).status_code == 422
     assert client.post("/api/setup-enquiries",
                        json={**payload, "email": "not-an-email"}).status_code == 422
-    # Listing needs the setup password, and enquiries are not demo leads.
-    assert client.get("/api/setup-enquiries").status_code == 401
+    # The public demo password must NEVER open the list: the live form
+    # collects real phone numbers. Locked (503) until a private
+    # LEADMITRA_SETUP_PASSWORD is configured.
+    assert client.get("/api/setup-enquiries").status_code == 503
+    assert client.get("/api/setup-enquiries",
+                      headers={"X-Setup-Password": "demo123"}).status_code == 503
+    import backend.main as main
+    monkeypatch.setattr(main, "SETUP_PASSWORD", "private-test-pass")
+    assert client.get("/api/setup-enquiries",
+                      headers={"X-Setup-Password": "demo123"}).status_code == 401
     rows = client.get("/api/setup-enquiries",
-                      headers={"X-Setup-Password": "demo123"}).json()
+                      headers={"X-Setup-Password": "private-test-pass"}).json()
     assert any(r["business_name"] == "Smile Dental" for r in rows)
     leads = client.get(f"/api/businesses/{DENTAL}/leads", headers=login()).json()
     assert all(l["phone"] != "9000000011" for l in leads)
@@ -453,3 +461,100 @@ def test_score_reasons_explained():
     assert body["score_label"] == "hot"
     assert any("urgent" in x.lower() or "pain" in x.lower()
                for x in body["score_reasons"])
+
+
+# ------------------------------------------------- 2.3 review-round fixes
+def test_payment_emi_discount_refund_outrank_price():
+    # Verified bug: this used to return only price + booking prompt.
+    out = chat(DENTAL, "Can I pay for braces in EMI?")
+    assert out["intent"] == "payment"
+    assert "EMI" in out["reply"] and "24,999" in out["reply"]
+    assert "confirm" in out["reply"].lower() and out["ask_lead"] is True
+    assert out["service"] == "Braces"
+    # Hinglish + Devanagari variants.
+    out = chat(DENTAL, "Braces kist par milega kya?")
+    assert out["intent"] == "payment"
+    out = chat(DENTAL, "ब्रेसेस किस्त पर मिलेगा क्या?")
+    assert out["intent"] == "payment"
+    # Discount and refund with a service named.
+    out = chat(DENTAL, "Root canal par discount milega?")
+    assert out["intent"] == "discount" and "4,999" in out["reply"]
+    out = chat(SALON, "Bridal makeup ka refund policy kya hai?")
+    assert out["intent"] == "refund"
+    # Plain price question still gets the price.
+    out = chat(DENTAL, "Braces ka price kya hai?")
+    assert out["intent"] == "service_price" and "24,999" in out["reply"]
+
+
+def test_csv_formula_injection_escaped():
+    client.post(f"/api/businesses/{DENTAL}/leads", json={
+        "name": "=cmd|' /C calc'!A0", "phone": "9000000020",
+        "service": "Braces", "message": "@SUM(1+1)"})
+    text = client.get(f"/api/businesses/{DENTAL}/export.csv",
+                      headers=login()).text
+    assert "'=cmd" in text and "'@SUM" in text
+    assert "\n=cmd" not in text
+
+
+def test_tenant_token_cannot_cross_businesses():
+    dental_auth = login(DENTAL)
+    assert client.get(f"/api/businesses/{SALON}/leads",
+                      headers=dental_auth).status_code == 401
+    assert client.get(f"/api/businesses/{SALON}/stats",
+                      headers=dental_auth).status_code == 401
+    assert client.get(f"/api/businesses/{SALON}/export.csv",
+                      headers=dental_auth).status_code == 401
+    assert client.put(f"/api/businesses/{SALON}/settings", headers=dental_auth,
+                      json={"name": "X", "timing": "Y", "location": "Z",
+                            "services": "A ₹100"}).status_code == 401
+
+
+def test_rate_limit_ignores_spoofed_forwarded_for(monkeypatch):
+    import backend.main as main
+    monkeypatch.setattr(main, "RATE_CHAT", 3)
+    monkeypatch.delenv("RENDER", raising=False)
+    monkeypatch.delenv("LEADMITRA_TRUST_PROXY", raising=False)
+    main._hits.clear()
+    statuses = [
+        client.post(f"/api/businesses/{DENTAL}/chat", json={"message": "hello"},
+                    headers={"X-Forwarded-For": f"10.0.0.{i}"}).status_code
+        for i in range(6)]
+    assert 429 in statuses  # rotating fake IPs does not dodge the limit
+    main._hits.clear()
+
+
+def test_repeat_enquiry_preserves_previous_interest():
+    payload = {"name": "Repeat User", "phone": "9000000021",
+               "service": "Teeth Cleaning", "message": "Weekend slot chahiye"}
+    first = client.post(f"/api/businesses/{DENTAL}/leads", json=payload).json()
+    second = client.post(f"/api/businesses/{DENTAL}/leads", json={
+        **payload, "service": "Braces", "message": "EMI hai kya?"}).json()
+    assert second["id"] == first["id"] and second["deduped"] is True
+    detail = client.get(f"/api/leads/{first['id']}", headers=login()).json()
+    assert "Also asked about Braces" in detail["message"]
+    assert "Weekend slot" in detail["message"]
+
+
+def test_leads_pagination_params():
+    rows = client.get(f"/api/businesses/{DENTAL}/leads?limit=2&offset=0",
+                      headers=login()).json()
+    assert len(rows) == 2
+    rows2 = client.get(f"/api/businesses/{DENTAL}/leads?limit=2&offset=2",
+                       headers=login()).json()
+    assert {r["id"] for r in rows}.isdisjoint({r["id"] for r in rows2})
+
+
+def test_demo_settings_auto_reset(monkeypatch):
+    import backend.main as main
+    assert main.DEMO_MODE is True  # test env: SQLite + demo123
+    auth = login(COACHING)
+    biz = client.get(f"/api/businesses/{COACHING}").json()
+    client.put(f"/api/businesses/{COACHING}/settings", headers=auth, json={
+        "name": "Hacked Coaching", "timing": biz["timing"],
+        "location": biz["location"],
+        "services": "|".join(f"{s['name']} ₹{s['price']:,}" for s in biz["services"])})
+    assert client.get(f"/api/businesses/{COACHING}").json()["name"] == "Hacked Coaching"
+    # Simulate the 1-hour expiry.
+    monkeypatch.setitem(main._demo_settings_changed, COACHING,
+                        main.time.time() - 3601)
+    assert client.get(f"/api/businesses/{COACHING}").json()["name"] == "Apex Coaching Academy"
