@@ -1,7 +1,11 @@
 """LeadMitra AI backend.
 
-FastAPI + SQLite. One deployment serves many businesses (slug based),
-each with its own services/prices, leads and owner login.
+FastAPI + SQLite by default; set DATABASE_URL to a PostgreSQL URL
+(Neon/Supabase free tier works) and the same code runs on Postgres,
+which is what a paying client's deployment should use — a free-tier
+host's local disk does not survive restarts, Postgres does.
+One deployment serves many businesses (slug based), each with its own
+services/prices, leads and owner login.
 Run: uvicorn backend.main:app --reload
 
 Timestamps are stored in UTC and reported in Asia/Kolkata, because the
@@ -34,22 +38,35 @@ from pydantic import BaseModel, Field, field_validator
 
 ROOT = Path(__file__).resolve().parent.parent
 DB_PATH = Path(os.environ.get("LEADMITRA_DB", ROOT / "leadmitra.db"))
+DATABASE_URL = os.environ.get("DATABASE_URL", "").strip()
+if DATABASE_URL.startswith("postgres://"):  # Heroku-style scheme
+    DATABASE_URL = "postgresql://" + DATABASE_URL[len("postgres://"):]
+IS_PG = DATABASE_URL.startswith("postgresql://")
 SECRET = os.environ.get("LEADMITRA_SECRET", "dev-secret-change-in-production")
 DEMO_PASSWORD = os.environ.get("ADMIN_PASSWORD", "demo123")
-# Setup enquiries are for me (the product owner), not for business owners.
-# In production set LEADMITRA_SETUP_PASSWORD to something private; the
-# demo default only exists so the public demo dashboard can show the flow.
-SETUP_PASSWORD = os.environ.get("LEADMITRA_SETUP_PASSWORD", DEMO_PASSWORD)
+# Setup enquiries are for me (the product owner), not for business owners,
+# and they contain phone numbers. The demo-password default exists only
+# so the public demo can show the flow; once a real database is attached
+# (DATABASE_URL set) the list stays locked until a private
+# LEADMITRA_SETUP_PASSWORD is configured — demo123 is public knowledge.
+SETUP_PASSWORD = os.environ.get("LEADMITRA_SETUP_PASSWORD") or (None if IS_PG else DEMO_PASSWORD)
 TOKEN_TTL = int(os.environ.get("TOKEN_TTL_SECONDS", "43200"))  # 12h
 RATE_CHAT = int(os.environ.get("LEADMITRA_RATE_CHAT", "30"))
 RATE_LEADS = int(os.environ.get("LEADMITRA_RATE_LEADS", "10"))
-VERSION = "2.1.0"
+RATE_LOGIN = int(os.environ.get("LEADMITRA_RATE_LOGIN", "10"))
+VERSION = "2.2.0"
 IST = ZoneInfo("Asia/Kolkata")
 STATUSES = ("New", "Contacted", "Follow-up", "Qualified", "Converted", "Lost")
 
 logging.basicConfig(level=os.environ.get("LEADMITRA_LOG_LEVEL", "INFO"),
                     format="%(asctime)s %(levelname)s %(name)s %(message)s")
 log = logging.getLogger("leadmitra")
+if IS_PG and SECRET == "dev-secret-change-in-production":
+    log.warning("DATABASE_URL is set but LEADMITRA_SECRET is still the dev "
+                "default — set a private secret before taking a client.")
+if IS_PG and DEMO_PASSWORD == "demo123":
+    log.warning("ADMIN_PASSWORD is still demo123 — seeded owner logins use "
+                "it. Set a private ADMIN_PASSWORD for a client deployment.")
 
 app = FastAPI(title="LeadMitra AI", version=VERSION)
 # The embed widget runs on the customer's own website, so the public
@@ -59,12 +76,86 @@ app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["GET", "P
                    allow_headers=["Content-Type"])
 
 
-def db() -> sqlite3.Connection:
-    conn = sqlite3.connect(DB_PATH)
-    conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA foreign_keys=ON")
-    conn.execute("PRAGMA journal_mode=WAL")
-    return conn
+class _Cursor:
+    """One result shape for both backends: dict-like rows, rowcount,
+    lastrowid. App SQL is written once with ? placeholders."""
+
+    def __init__(self, rows: list, rowcount: int, lastrowid=None):
+        self._rows = rows
+        self.rowcount = rowcount
+        self.lastrowid = lastrowid
+
+    def fetchone(self):
+        return self._rows[0] if self._rows else None
+
+    def fetchall(self):
+        return self._rows
+
+    def __iter__(self):
+        return iter(self._rows)
+
+
+class DB:
+    """Thin wrapper so the same queries run on SQLite (demo/local) and
+    PostgreSQL (paying client). Differences handled here and nowhere
+    else: ? vs %s placeholders, INSERT id retrieval (lastrowid vs
+    RETURNING id), executescript splitting. Timestamps stay ISO-8601
+    TEXT in both, so reporting code never branches."""
+
+    is_pg = IS_PG
+
+    def __init__(self):
+        if IS_PG:
+            import psycopg  # lazy: SQLite deployments never need it
+            from psycopg.rows import dict_row
+            self._conn = psycopg.connect(DATABASE_URL, row_factory=dict_row,
+                                         connect_timeout=10)
+        else:
+            self._conn = sqlite3.connect(DB_PATH)
+            self._conn.row_factory = sqlite3.Row
+            self._conn.execute("PRAGMA foreign_keys=ON")
+            self._conn.execute("PRAGMA journal_mode=WAL")
+
+    def execute(self, sql: str, params: tuple | list = ()) -> _Cursor:
+        if not IS_PG:
+            cur = self._conn.execute(sql, params)
+            rows = cur.fetchall() if cur.description else []
+            return _Cursor(rows, cur.rowcount, cur.lastrowid)
+        pg_sql = sql.replace("?", "%s")
+        want_id = pg_sql.lstrip().upper().startswith("INSERT") \
+            and "RETURNING" not in pg_sql.upper()
+        if want_id:
+            pg_sql = pg_sql.rstrip().rstrip(";") + " RETURNING id"
+        with self._conn.cursor() as cur:
+            cur.execute(pg_sql, params)
+            rows = cur.fetchall() if cur.description else []
+            lastrowid = rows[0]["id"] if want_id and rows else None
+            return _Cursor(rows, cur.rowcount, lastrowid)
+
+    def executescript(self, script: str) -> None:
+        if not IS_PG:
+            self._conn.executescript(script)
+            return
+        for stmt in script.split(";"):
+            if stmt.strip():
+                self.execute(stmt)
+
+    def __enter__(self) -> "DB":
+        return self
+
+    def __exit__(self, exc_type, *_exc) -> bool:
+        try:
+            if exc_type is None:
+                self._conn.commit()
+            else:
+                self._conn.rollback()
+        finally:
+            self._conn.close()
+        return False
+
+
+def db() -> DB:
+    return DB()
 
 
 def now_utc() -> datetime:
@@ -170,9 +261,11 @@ def score_lead(service: str, message: str, services: list[dict]) -> tuple[int, s
     return score, label, reasons
 
 
-LEADS_DDL = """
+ID_DDL = "SERIAL PRIMARY KEY" if IS_PG else "INTEGER PRIMARY KEY AUTOINCREMENT"
+
+LEADS_DDL = f"""
 CREATE TABLE IF NOT EXISTS leads (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    id {ID_DDL},
     business_id INTEGER NOT NULL REFERENCES businesses(id),
     name TEXT NOT NULL,
     phone TEXT NOT NULL,
@@ -192,19 +285,28 @@ CREATE TABLE IF NOT EXISTS leads (
 )"""
 
 
-def _migrate(conn: sqlite3.Connection) -> None:
+def _migrate(conn: DB) -> None:
     """Bring an older database forward without losing leads.
 
     SQLite cannot widen a CHECK constraint, so a pre-2.1 leads table
-    (only New/Contacted/Converted/Lost) is rebuilt in place.
+    (only New/Contacted/Converted/Lost) is rebuilt in place. Postgres
+    deployments start from the current schema, so there only missing
+    columns are added (IF NOT EXISTS makes it a no-op when current).
     """
+    if conn.is_pg:
+        for col, ddl in [("score_reasons", "TEXT NOT NULL DEFAULT '[]'"),
+                         ("estimated_value", "INTEGER NOT NULL DEFAULT 0"),
+                         ("follow_up_date", "TEXT"),
+                         ("notes", "TEXT NOT NULL DEFAULT ''")]:
+            conn.execute(f"ALTER TABLE leads ADD COLUMN IF NOT EXISTS {col} {ddl}")
+        return
     row = conn.execute(
         "SELECT sql FROM sqlite_master WHERE type='table' AND name='leads'").fetchone()
     if row and "Follow-up" not in row["sql"]:
         log.info("Migrating leads table to 2.1 schema")
         conn.executescript("""
             ALTER TABLE leads RENAME TO leads_old;
-        """ + LEADS_DDL + """;
+        """ + LEADS_DDL + f""";
             INSERT INTO leads(id,business_id,name,phone,service,message,status,score,
                               score_label,source,created_at,updated_at)
             SELECT id,business_id,name,phone,service,message,status,score,
@@ -223,9 +325,9 @@ def _migrate(conn: sqlite3.Connection) -> None:
 def init_db() -> None:
     with db() as conn:
         conn.executescript(
-            """
+            f"""
             CREATE TABLE IF NOT EXISTS businesses (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                id {ID_DDL},
                 slug TEXT UNIQUE NOT NULL,
                 name TEXT NOT NULL,
                 category TEXT NOT NULL,
@@ -235,9 +337,9 @@ def init_db() -> None:
                 owner_password_hash TEXT NOT NULL,
                 created_at TEXT NOT NULL
             );
-            """ + LEADS_DDL + """;
+            """ + LEADS_DDL + f""";
             CREATE TABLE IF NOT EXISTS conversations (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                id {ID_DDL},
                 business_id INTEGER NOT NULL REFERENCES businesses(id),
                 user_message TEXT NOT NULL,
                 bot_reply TEXT NOT NULL,
@@ -245,14 +347,14 @@ def init_db() -> None:
                 created_at TEXT NOT NULL
             );
             CREATE TABLE IF NOT EXISTS lead_interactions (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                id {ID_DDL},
                 lead_id INTEGER NOT NULL REFERENCES leads(id),
                 kind TEXT NOT NULL,
                 detail TEXT NOT NULL DEFAULT '',
                 created_at TEXT NOT NULL
             );
             CREATE TABLE IF NOT EXISTS setup_enquiries (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                id {ID_DDL},
                 name TEXT NOT NULL,
                 business_name TEXT NOT NULL,
                 category TEXT NOT NULL,
@@ -280,9 +382,11 @@ def init_db() -> None:
         """)
         now = now_utc()
         for biz in SEED_BUSINESSES:
+            verb = "INSERT INTO" if IS_PG else "INSERT OR IGNORE INTO"
+            conflict = " ON CONFLICT (slug) DO NOTHING" if IS_PG else ""
             cur = conn.execute(
-                "INSERT OR IGNORE INTO businesses(slug,name,category,timing,location,services,owner_password_hash,created_at)"
-                " VALUES(?,?,?,?,?,?,?,?)",
+                f"{verb} businesses(slug,name,category,timing,location,services,owner_password_hash,created_at)"
+                f" VALUES(?,?,?,?,?,?,?,?){conflict}",
                 (biz["slug"], biz["name"], biz["category"], biz["timing"], biz["location"],
                  biz["services"], hash_password(DEMO_PASSWORD, biz["slug"]), now.isoformat()),
             )
@@ -355,7 +459,13 @@ _hits: dict[str, deque] = defaultdict(deque)
 
 
 def rate_limit(request: Request, bucket: str, limit: int) -> None:
-    key = f"{bucket}:{(request.client.host if request.client else 'unknown')}"
+    # Behind Render's proxy request.client is the proxy, so every visitor
+    # would share one bucket and lock each other out. X-Forwarded-For's
+    # first entry is the real client there; locally it is simply absent.
+    forwarded = request.headers.get("x-forwarded-for", "")
+    ip = forwarded.split(",")[0].strip() or \
+        (request.client.host if request.client else "unknown")
+    key = f"{bucket}:{ip}"
     now = time.time()
     q = _hits[key]
     while q and q[0] < now - 60:
@@ -861,9 +971,16 @@ def widget_test():
 
 @app.get("/api/health")
 def health():
-    with db() as conn:
-        n = conn.execute("SELECT COUNT(*) FROM businesses").fetchone()[0]
+    try:
+        with db() as conn:
+            n = conn.execute("SELECT COUNT(*) AS c FROM businesses").fetchone()["c"]
+    except Exception:
+        log.exception("Health check: database unreachable")
+        return JSONResponse(status_code=503, content={
+            "status": "error", "app": "LeadMitra AI", "version": VERSION,
+            "database": "postgresql" if IS_PG else "sqlite", "detail": "database unreachable"})
     return {"status": "ok", "app": "LeadMitra AI", "version": VERSION, "businesses": n,
+            "database": "postgresql" if IS_PG else "sqlite",
             "llm_enabled": bool(os.environ.get("GEMINI_API_KEY"))}
 
 
@@ -880,7 +997,8 @@ def read_business(slug: str):
 
 
 @app.post("/api/auth/login")
-def login(body: LoginIn):
+def login(body: LoginIn, request: Request):
+    rate_limit(request, "login", RATE_LOGIN)
     biz = get_business(body.slug)
     if not hmac.compare_digest(hash_password(body.password, biz["slug"]), biz["owner_password_hash"]):
         raise HTTPException(status_code=401, detail="Wrong password")
@@ -979,7 +1097,8 @@ def list_leads(slug: str, authorization: str | None = Header(default=None),
     sql = "SELECT * FROM leads WHERE business_id=?"
     args: list = [biz["id"]]
     if q:
-        sql += " AND (name LIKE ? OR phone LIKE ? OR service LIKE ? OR message LIKE ?)"
+        like = "ILIKE" if IS_PG else "LIKE"  # Postgres LIKE is case-sensitive
+        sql += f" AND (name {like} ? OR phone {like} ? OR service {like} ? OR message {like} ?)"
         args += [f"%{q[:80]}%"] * 4
     if status:
         if status not in STATUSES:
@@ -1064,7 +1183,7 @@ def do_stats(biz: dict) -> dict:
         rows = [dict(r) for r in conn.execute(
             "SELECT * FROM leads WHERE business_id=?", (biz["id"],))]
         conversations = conn.execute(
-            "SELECT COUNT(*) FROM conversations WHERE business_id=?", (biz["id"],)).fetchone()[0]
+            "SELECT COUNT(*) AS c FROM conversations WHERE business_id=?", (biz["id"],)).fetchone()["c"]
     total = len(rows)
     by_status = {s: sum(1 for r in rows if r["status"] == s) for s in STATUSES}
     by_temp = {t: sum(1 for r in rows if r["score_label"] == t) for t in ("hot", "warm", "cold")}
@@ -1184,6 +1303,10 @@ def create_setup_enquiry(body: SetupIn, request: Request):
 
 @app.get("/api/setup-enquiries")
 def list_setup_enquiries(x_setup_password: str | None = Header(default=None)):
+    if SETUP_PASSWORD is None:
+        raise HTTPException(status_code=503, detail=(
+            "Setup list is locked: set LEADMITRA_SETUP_PASSWORD in the "
+            "deployment environment to view setup requests."))
     if not x_setup_password or not hmac.compare_digest(x_setup_password, SETUP_PASSWORD):
         raise HTTPException(status_code=401, detail="Setup admin password required")
     with db() as conn:
