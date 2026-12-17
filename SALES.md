@@ -8,8 +8,8 @@
 | Growth | ₹1,999/mo | Clinic/salon/coaching with a website | One root canal (₹4,999), one keratin (₹2,999) or one JEE admission covers 1.5–2.5 months. Analytics + embed widget justify the step up. |
 | Multi-outlet | ₹3,999/mo | Chains, 2–5 outlets | Still cheaper than one part-time receptionist for one outlet; per-outlet dashboards replace five separate tools. |
 
-Baat-cheet me yahi line kaam karegi: **"Ek customer bhi extra mila to mahina
-free."** Never sell features first — sell the recovered customer, then show
+The line that works in conversation: **"One extra customer and the
+month is free."** Never sell features first — sell the recovered customer, then show
 the dashboard as proof.
 
 14-day free trial on every plan. No setup fee while acquiring first customers;
@@ -18,20 +18,24 @@ where trust is built.
 
 ## 60-second pitch (local business, in person or WhatsApp)
 
-> "Sir/Ma'am, ek sawal — raat ko 9 baje ke baad jo enquiry aati hai, uska jawab
-> kab jata hai? … Wahi problem hai. Customer dusri jagah book kar leta hai.
+> "Sir/Ma'am, one question — when an enquiry comes in after 9 PM, when
+> does the reply go out? … That is exactly the problem. The customer
+> books somewhere else.
 >
-> Maine ek assistant banaya hai jo aapki website par 24 ghante baithta hai.
-> Customer Hindi me pooche 'price kya hai', Hindi me jawab. Naam-number leke
-> aapke dashboard me daal deta hai, aur bata deta hai kaun serious hai, kaun
-> bas dekh raha hai. Aapko bas WhatsApp par ek tap karke follow-up karna hai.
+> I have built an assistant that sits on your website 24 hours a day. A
+> customer asks the price in Hindi, the answer comes back in Hindi. It
+> takes their name and number into your dashboard and tells you who is
+> serious and who is just looking. You only tap once to follow up on
+> WhatsApp.
 >
-> Demo dikhau? Do minute lagenge. Pasand aaye to 14 din free chalao, ek bhi
-> extra customer mila to paisa vasool, nahi mila to band kar dena."
+> Shall I show you the demo? Two minutes. If you like it, run it free
+> for 14 days — one extra customer and it has paid for itself; if not,
+> switch it off."
 
 Then: open the live demo on your phone, switch to their business type, type
 their most-asked question in Hindi, capture a fake lead, open the dashboard.
-**Phone unke haath me do.** Demo khud chalake dekhenge to baat banegi.
+**Put the phone in their hand.** When they run the demo themselves, it
+sells itself.
 
 ## Demo script (what to show, in order)
 
@@ -39,35 +43,38 @@ their most-asked question in Hindi, capture a fake lead, open the dashboard.
 2. Type a Hindi price question → Hindi answer with price → callback form opens.
 3. Fill the form with a test number → "lead saved".
 4. Open dashboard (demo123) → lead at top with HOT badge → stats → pipeline value in ₹.
-5. Change a price in settings → ask the assistant again → new price. ("Aapke haath me hai sab.")
-6. Show embed snippet. ("Website par lagana ek copy-paste hai.")
+5. Change a price in settings → ask the assistant again → new price. ("It is all in your hands.")
+6. Show embed snippet. ("Adding it to your website is one copy-paste.")
 7. ROI calculator with *their* numbers. End on the ₹ figure, not features.
 
 ## Objection handling
 
-- **"Hum WhatsApp par hi jawab de dete hain."**
-  "Bilkul, aur ye usi ko asaan karta hai — enquiry pehle yahan capture hoti hai,
-  phir ek tap me WhatsApp par aapke paas aa jati hai, number ke saath. Raat wali
-  enquiry subah tak gayab nahi hoti."
-- **"Chatbot galat price bata dega to?"**
-  "Price aap khud settings me dalte ho, assistant wahi bolta hai, apne mann se
-  kuch nahi banata. Price badlo, jawab turant badal jata hai — abhi dikhata hu."
-- **"Meri website purani hai / website hai hi nahi."**
-  "Website nahi hai to bhi chalega — aapko ek link milta hai jo Instagram bio,
-  Google profile aur WhatsApp status par laga sakte ho. Website hai to ek line
-  ka code lagta hai."
-- **"₹1,999 zyada hai."**
-  "Ek [root canal / bridal booking / admission] kitne ka hota hai? … Bas ek
-  extra customer aur mahina free. Isiliye 14 din trial hai — pehle customer,
-  phir paisa."
-- **"Soch ke batata hu."**
-  "Zaroor. Trial free hai, card bhi nahi mangta. Aaj laga deta hu, 14 din me
-  result dikha to aage badhenge, nahi to band. Aapka kuch nahi jayega."
-- **"Data safe hai?"**
-  "Har business ka data alag, password-protected dashboard, aapke leads sirf
-  aapko dikhte hain. CSV me kabhi bhi export karke apne paas rakh sakte ho."
+- **"We already reply on WhatsApp."**
+  "Exactly, and this makes that easier — the enquiry is captured here
+  first, then reaches you on WhatsApp in one tap, with the number. The
+  night-time enquiry no longer disappears by morning."
+- **"What if the chatbot quotes a wrong price?"**
+  "You enter the prices yourself in settings, and the assistant only
+  quotes those — it invents nothing. Change a price and the answer
+  changes immediately; let me show you."
+- **"My website is old / I have no website."**
+  "It works without a website too — you get a link for your Instagram
+  bio, Google profile and WhatsApp status. If you have a website, it is
+  one line of code."
+- **"₹1,999 is too much."**
+  "What does one [root canal / bridal booking / admission] bring in? …
+  One extra customer and the month is free. That is why the 14-day trial
+  exists — customer first, money after."
+- **"Let me think about it."**
+  "Of course. The trial is free and asks for no card. I will set it up
+  today; if 14 days show a result we continue, otherwise we switch it
+  off. You lose nothing."
+- **"Is my data safe?"**
+  "Every business's data is separate, behind a password-protected
+  dashboard, and only you see your leads. You can export a CSV and keep
+  it with you any time."
 
-## VibeWork reviewer notes (resubmission ke liye ready)
+## VibeWork reviewer notes (ready for resubmission)
 
 > I am Raish Anwar from Bhopal. My first verification was rejected for three
 > reasons — generic template-like design, weak presentation, and no
@@ -77,8 +84,8 @@ their most-asked question in Hindi, capture a fake lead, open the dashboard.
 > **Not a template:** I built LeadMitra AI around a real local problem —
 > clinics, salons and coaching institutes here lose enquiries that arrive at
 > night and get answered next morning. The design, copy and pricing
-> (₹999/₹1,999/₹3,999 a month) are mine, in plain language with Hindi where
-> customers actually speak it. Three demo businesses (dental clinic, salon,
+> (₹999/₹1,999/₹3,999 a month, ≈ $12/$24/$48) are mine, in plain
+> English, with Hindi support where customers actually speak it. Three demo businesses (dental clinic, salon,
 > coaching academy) run from one deployment; switching business changes the
 > assistant, services and prices because it is data-driven, not hard-coded
 > pages. No fake testimonials, logos or metrics — demo data is labelled
@@ -107,6 +114,7 @@ their most-asked question in Hindi, capture a fake lead, open the dashboard.
 1. List 30 clinics/salons/coaching within 5 km with a website or Instagram bio link.
 2. WhatsApp/in-person pitch with the phone demo; offer 14-day free trial + free setup.
 3. Target: 3 trials → 1 paying Growth customer (₹1,999/mo) as proof.
-4. Asli customer se, uski haan se, review + screenshot lo; landing page par dalo
-   (replacing demo numbers with real, labelled results).
+4. With the first real customer's permission, take a review + screenshot
+   and put it on the landing page (replacing demo numbers with real,
+   labelled results).
 5. Then raise Starter to ₹1,499 for new signups; keep early customers grandfathered.

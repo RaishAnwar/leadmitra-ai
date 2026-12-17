@@ -1,72 +1,76 @@
 # Reviewer checklist — LeadMitra AI
 
-Main Raish Anwar, Bhopal. Mera pehla verification reject hua tha, teen wajah
-di gayi thi. Neeche har wajah ke saamne likha hai ki is baar kya alag hai aur
-aap use kahan check kar sakte hain. 60 second me sab dikh jayega.
+I am Raish Anwar, from Bhopal, India. My first verification was rejected
+for three reasons. Below, each reason is mapped to what is different this
+time and where you can check it. Sixty seconds is enough to see it all.
 
-**Pehle ye try kijiye (demo page par upar hi hai):**
-1. Chat me "Root canal ka price kya hai?" tap kijiye → Hindi me jawab, asli price ke saath
-2. Jo form khule, use bhar dijiye → lead save hota hai, score ke saath
-3. Owner dashboard kholiye, password `demo123`
-4. Aapka lead sabse upar dikhega — hot/warm/cold badge aur WhatsApp link ke saath
+**Try this first (it is at the top of the demo page):**
+1. Tap "Root canal ka price kya hai?" in the chat (Hindi for "What is the
+   price of a root canal?") → a Hindi reply with the real price
+2. Fill in the callback form that opens → the lead is saved, with a score
+3. Open the owner dashboard, password `demo123`
+4. Your lead is at the top — hot/warm/cold badge and a WhatsApp link
 
 ---
 
 ## 1. "Generic, template-like design"
 
-Is baar design kisi template se nahi liya. Teal/cream/gold identity, serif
-headings, aur copy meri apni bhasha me hai — Bhopal ke clinic, salon aur
-coaching ki asli problem par: enquiry raat ko aati hai, jawab subah jata hai.
+The design is not taken from a template this time. Teal/cream/gold
+identity, serif headings, and copy written around a real problem I saw in
+Bhopal clinics, salons and coaching institutes: enquiries arrive at
+night, replies go out next morning.
 
-Kahan check karein:
-- Demo page ka hero aur "Ek extra customer, aur mahina free" wala section
-- Business switcher — Clinic / Salon / Coaching badalte hi chat, services aur
-  prices badal jate hain. Template me ye nahi hota, ye data-driven hai
-  (`BUSINESSES` object `frontend/index.html` me, `businesses` table backend me)
-- Pricing ₹999/₹1,999/₹3,999 aur ROI calculator — product bechne ke liye
-  banaya hai, sirf dikhane ke liye nahi
-- Koi fake testimonial, client logo ya banaya hua number nahi hai. Demo data
-  page par saaf "sample data" likha hai
+Where to check:
+- The hero and the "One extra customer pays for the month" section
+- The business switcher — switching Clinic / Salon / Coaching changes the
+  chat, services and prices. A template cannot do that; it is data-driven
+  (the `BUSINESSES` object in `frontend/index.html`, the `businesses`
+  table in the backend)
+- Pricing at ₹999/₹1,999/₹3,999 (≈ $12/$24/$48) and an ROI calculator —
+  built to sell, not just to show
+- No fake testimonials, client logos or invented numbers. Demo data is
+  labelled "sample data" on the page itself
 
 ## 2. "Weak professional presentation"
 
-- Demo khulte hi chat saamne hai, ek-tap prompts ke saath. Dashboard ka
-  password page par upar hi likha hai (`demo123`) — dhundhna nahi padta
-- "Try this — 60 seconds" guided path hero me hi diya hai
-- Mobile par bhi pura chalta hai, sideways scroll nahi hai
-- README meri awaaz me hai: setup notes, API table, aur **Known limitations**
-  section jisme sach likha hai ki kya abhi baki hai (payments, Postgres,
-  WhatsApp API). Jo nahi hai, wo claim nahi kiya
-- SALES.md me pricing ka hisaab, pitch script aur objection handling hai —
-  matlab ye sirf code nahi, bechne ka plan bhi hai
+- The demo opens with a working chat and one-tap prompts. The dashboard
+  password (`demo123`) is written at the top of the page — no hunting
+- A "Try this — 60 seconds" guided path sits in the hero
+- It works fully on mobile, with no sideways scroll
+- The README is in my own voice: setup notes, an API table, and a
+  **Known limitations** section that says honestly what is still missing
+  (payments, WhatsApp API). Nothing is claimed that does not exist
+- SALES.md has the pricing rationale, pitch script and objection
+  handling — this is not just code, there is a plan to sell it
 
 ## 3. "No production-ready proof"
 
-Ye sirf front-end demo nahi hai. Backend `backend/main.py` (FastAPI + SQLite)
-me ye sab sach me chalta hai:
+This is not a front-end demo. The backend (`backend/main.py`, FastAPI +
+SQLite/PostgreSQL) really runs all of this:
 
-| Cheez | Kahan dekhein |
+| What | Where to look |
 |---|---|
-| Multi-business (3 business, data isolated) | `businesses` table, `/api/businesses/{slug}/...` routes |
+| Multi-business (3 businesses, data isolated) | `businesses` table, `/api/businesses/{slug}/...` routes |
 | Owner auth — PBKDF2 hash + HMAC-signed expiring token | `hash_password`, `make_token`, `/api/auth/login` |
-| Lead dedupe (24 ghante) + hot/warm/cold scoring | `do_create_lead`, `score_lead` |
-| Analytics — conversion, top service, 7-day, revenue pipeline ₹ me | `do_stats`, dashboard stats |
-| Settings badlo → chatbot ka jawab turant badalta hai | `PUT /settings`, dashboard settings panel |
-| Rate limit, security headers, structured errors | middleware + exception handlers |
+| Lead dedupe (24 hours) + hot/warm/cold scoring | `do_create_lead`, `score_lead` |
+| Analytics — conversion, top service, 7-day trend, revenue pipeline | `do_stats`, dashboard stats |
+| Change settings → chatbot answers change immediately | `PUT /settings`, dashboard settings panel |
+| Rate limiting, security headers, structured errors | middleware + exception handlers |
 | Conversation log | `conversations` table |
-| Optional Gemini fallback (key na ho to rule engine) | `llm_fallback`, `.env.example` |
-| **32 automated tests, sab pass (SQLite + PostgreSQL)** | `tests/test_app.py` — `pytest -q` chalake dekh sakte hain |
-| CI har push par tests chalata hai | `.github/workflows/ci.yml` |
+| Optional Gemini fallback (rule engine without a key) | `llm_fallback`, `.env.example` |
+| **32 automated tests, all passing (SQLite + PostgreSQL)** | `tests/test_app.py` — run `pytest -q` |
+| CI runs the tests on every push | `.github/workflows/ci.yml` |
 | Docker / docker-compose / Render deploy ready | `Dockerfile`, `docker-compose.yml`, `render.yaml` |
 
-Tests me khaas taur par ye cover hai: ek business ka data dusre ko nahi
-dikhta, galat password reject hota hai, dusre business ka token kaam nahi
-karta, duplicate lead nahi banta, rate limit lagta hai, aur price badalne par
-chatbot naya price bolta hai.
+The tests specifically cover: one business's data not being visible to
+another, wrong passwords being rejected, another business's token not
+working, no duplicate leads, rate limiting, and the chatbot quoting the
+new price after a settings change.
 
-## Sach wala hisaab
+## The honest account
 
-Payments (Razorpay) abhi nahi joda hai, database SQLite hai (Postgres baad
-me), WhatsApp auto-reply ki jagah ek-tap follow-up link hai. Ye sab README ke
-Known limitations me likha hai. Jo banaya hai wahi dikhaya hai — selection
-isi sachchai aur kaam par mang raha hu.
+Payments are not wired up yet, and WhatsApp is a one-tap follow-up link
+rather than auto-reply. The demo runs on SQLite; PostgreSQL support is
+built in and tested for client deployments. All of this is written in
+the README's Known limitations. What I built is what I am showing — I am
+asking for selection on this honesty and this work.

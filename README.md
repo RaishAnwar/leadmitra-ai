@@ -1,147 +1,153 @@
 # LeadMitra AI
 
-Main Raish Anwar, Bhopal se. Ye project maine ek simple problem dekh ke banaya
-hai: clinic, salon aur coaching walo ke paas enquiry raat ko aati hai, jawab
-subah jata hai, aur tab tak customer dusri jagah book kar chuka hota hai.
+I am Raish Anwar, from Bhopal, India. I built this after seeing the same
+simple problem again and again: enquiries at clinics, salons and coaching
+institutes arrive at night, the reply goes out next morning, and by then
+the customer has booked somewhere else.
 
-LeadMitra website par baithta hai, customer ko Hindi ya English me jawab deta
-hai, uska naam-number leke owner ke dashboard me daal deta hai. Owner ko bas
-WhatsApp par follow-up karna hota hai.
+LeadMitra sits on a business website, answers customers in Hindi or
+English, takes their name and number, and puts the lead in the owner's
+dashboard. The owner then follows up on WhatsApp in one tap.
 
-Stack: Python, FastAPI, SQLite (demo) ya PostgreSQL (client deployment),
-plain HTML/CSS/JS. Koi heavy framework nahi rakha, taaki ek chhote server
-par aaram se chal jaye.
+Stack: Python, FastAPI, SQLite (demo) or PostgreSQL (client deployment),
+plain HTML/CSS/JS. No heavy framework, so it runs comfortably on a small
+server.
 
-## Demo kaise dekhe
+Live demo: https://leadmitra-ai.onrender.com — dashboard password `demo123`.
 
-Live demo kholo, upar se business badlo — Dental Clinic, Salon, Coaching —
-teeno ke services aur prices alag hain. Chat me ye try karo:
+## Trying the demo
 
-- `Root canal ka price kya hai?` (Hindi me jawab aayega)
-- Salon me `Bridal makeup ka price?`, coaching me `JEE ki fees kitni hai?`
-- Form bhar ke lead bhejo, phir dashboard kholo. Password: `demo123`
+Open the live demo and switch the business at the top — Dental Clinic,
+Salon, Coaching. Each has its own services and prices. Try in the chat:
 
-Demo wale business aur leads sample data hain, page par saaf likha bhi hai.
-Asli customer ka data isme nahi hai.
+- `Root canal ka price kya hai?` (Hindi for "What is the price of a root
+  canal?" — the reply comes back in Hindi)
+- `What is the bridal makeup price?` in the salon, `What is the JEE course
+  fee?` in coaching
+- Submit the callback form, then open the dashboard. Password: `demo123`
 
-## Kya-kya hai isme
+The demo businesses and leads are sample data, labelled as such on the
+page. There is no real customer data in the demo.
 
-- **Multi-business** — ek hi deployment se kai business chalte hain. Har ek ka
-  apna slug, apne services/prices, apne leads, apna owner login. Ek ka data
-  dusre ko nahi dikhta, iska test bhi likha hai.
-- **Hindi + English chat** — customer jis bhasha me pooche, jawab usi me.
-  Price aur timing owner ki settings se aata hai. Assistant apne mann se
-  price nahi banata, ye mere liye sabse important tha.
-- **Lead scoring** — har lead hot/warm/cold hota hai. "Dard hai, urgent hai"
-  wala upar aata hai, bas price dekhne wala neeche. Score ke peeche ki wajah
-  bhi lead kholne par dikhti hai. Ye simple rule hai, machine learning nahi,
-  aur dashboard par saaf likha bhi hai.
-- **Dedupe** — ek hi number se 24 ghante me dobara enquiry aaye to wahi lead
-  update hota hai, duplicate nahi banta.
-- **Dashboard** — pipeline counts, search/filter/sort, score badge, status
-  (New → Contacted → Follow-up → Qualified → Converted/Lost), follow-up date
-  ke saath overdue nishan, internal notes, lead ki history, CSV export.
-  WhatsApp message ke ready template milte hain, bhejne se pehle edit kar
-  sakte ho — kuch bhi apne aap send nahi hota.
-- **Analytics** — conversion rate, sabse zyada poochi gayi service, pichhle
-  7 din ke leads, aur pipeline me kitne rupaye ka kaam khada hai.
-- **Settings editor** — owner price badle to chatbot turant naya price bolta
-  hai. Purane lead ka estimated value capture wale price par hi rehta hai,
-  history nahi badalti.
-- **Embed widget** — `/widget.js` asal me kaam karta hai. Dashboard se code
-  copy karke kisi bhi website me lagao, chat button aa jata hai. Widget apne
-  alag shadow-DOM box me chalta hai, host website ka design use bigaad nahi
-  sakta. `/widget-test` par ek nakli customer website par laga hua dekh
-  sakte ho.
-- **Free setup form** — landing page par "Request free setup / Book a demo"
-  form hai. Onboarding abhi manual hai, page par saaf likha hai. Request
-  demo leads se alag table me jati hai, dashboard me alag dikhti hai.
-- **Chat samajh** — "RCT kitne ka hai", "daant saaf karwana hai", Devanagari
-  sawal, do service ek saath ("cleaning aur whitening dono ka kitna"),
-  pichhle sawal ka follow-up ("kitna time lagega?") — sab chalta hai.
-  Jo service list me nahi, uska daam assistant nahi banata; discount, slot
-  aur payment ka vaada bhi nahi karta.
-- **Pricing aur ROI calculator** landing page par hai — ₹999 / ₹1,999 /
-  ₹3,999 mahina. Ek extra customer aaya to mahina free, yahi hisaab hai.
-- **Optional Gemini fallback** — `GEMINI_API_KEY` daalo to khule sawalo ke
-  jawab LLM deta hai. Key na ho to rule engine sab sambhalta hai. Key kabhi
-  compulsory nahi hai.
+## What is in it
 
-Frontend akele static page ki tarah bhi chalta hai (localStorage demo mode),
-taaki public demo kabhi band na dikhe.
+- **Multi-business** — several businesses run from one deployment. Each has
+  its own slug, services/prices, leads and owner login. One business cannot
+  see another's data, and there is a test that verifies this.
+- **Hindi + English chat** — the reply matches the language the customer
+  writes in. Prices and timings come from the owner's settings; the
+  assistant never invents a price. That mattered most to me.
+- **Lead scoring** — every lead is scored hot, warm or cold. A patient in
+  pain who needs an urgent appointment ranks above someone just checking
+  prices. The reasons behind the score are shown when you open the lead.
+  It is a simple rule, not machine learning, and the dashboard says so.
+- **Dedupe** — if the same number enquires again within 24 hours, the
+  existing lead is updated instead of a duplicate being created.
+- **Dashboard** — pipeline counts, search/filter/sort, score badges, status
+  (New → Contacted → Follow-up → Qualified → Converted/Lost), follow-up
+  dates with overdue markers, internal notes, lead history, CSV export.
+  WhatsApp message templates are ready to edit before sending — nothing
+  is ever sent automatically.
+- **Analytics** — conversion rate, most-asked service, leads over the last
+  7 days, and the estimated value sitting in the pipeline.
+- **Settings editor** — when the owner changes a price, the chatbot quotes
+  the new price immediately. An older lead's estimated value stays at the
+  price from when it arrived; history does not change.
+- **Embed widget** — `/widget.js` really works. Copy the snippet from the
+  dashboard into any website and a chat button appears. The widget runs in
+  its own shadow-DOM box, so the host site's design cannot break it.
+  `/widget-test` shows it installed on a pretend customer website.
+- **Free setup form** — the landing page has a "Request free setup / Book
+  a demo" form. Onboarding is manual right now, and the page says so.
+  Requests go to a separate table from demo leads and show separately in
+  the dashboard.
+- **Chat understanding** — abbreviations ("RCT"), everyday Hindi phrasing,
+  Devanagari questions, two services asked together, and follow-ups to the
+  previous question all work. If a service is not on the list, the
+  assistant will not invent a price, and it does not promise discounts,
+  slots or payment terms it cannot confirm.
+- **Pricing and an ROI calculator** on the landing page — ₹999 / ₹1,999 /
+  ₹3,999 a month (≈ $12 / $24 / $48). One extra customer pays for the
+  month; that is the maths.
+- **Optional Gemini fallback** — set `GEMINI_API_KEY` and open-ended
+  questions are answered by the LLM. Without a key, the rule engine
+  handles everything. A key is never compulsory.
 
-## Chalana kaise hai
+The frontend also runs as a standalone static page (localStorage demo
+mode), so the public demo never looks broken.
+
+## Running it
 
 ```bash
 pip install -r requirements.txt
 uvicorn backend.main:app --reload
-# browser me http://127.0.0.1:8000
+# open http://127.0.0.1:8000
 ```
 
-Docker se:
+With Docker:
 
 ```bash
 docker compose up --build
 ```
 
-Deploy ke liye `render.yaml` ready hai (Render par repo connect karo, bas).
+`render.yaml` is ready for deployment (connect the repo on Render).
 
-### Asli client ke liye deploy (paid setup)
+### Deploying for a real client (paid setup)
 
-Demo SQLite par chalta hai, lekin client ka data wahan mat rakho — free
-hosting ka disk restart par saaf ho jata hai. Client setup me ye karo:
+The demo runs on SQLite, but do not keep client data there — free hosting
+disks are wiped on restart. For a client setup:
 
-1. [Neon](https://neon.tech) ya [Supabase](https://supabase.com) par free
-   Postgres database banao aur connection string copy karo
-   (`postgresql://...?sslmode=require` wali).
-2. Render dashboard me service ke Environment me ye set karo:
+1. Create a free Postgres database on [Neon](https://neon.tech) or
+   [Supabase](https://supabase.com) and copy the connection string
+   (the `postgresql://...?sslmode=require` one).
+2. In the Render dashboard, set these environment variables:
 
    | Env var | Value |
    |---|---|
    | `DATABASE_URL` | Neon/Supabase connection string |
-   | `LEADMITRA_SECRET` | lambi random string (token sign karne ke liye) |
-   | `ADMIN_PASSWORD` | owner ka private password (`demo123` nahi) |
-   | `LEADMITRA_SETUP_PASSWORD` | setup requests dekhne ka private password |
-   | `GEMINI_API_KEY` | optional, LLM fallback ke liye |
+   | `LEADMITRA_SECRET` | a long random string (signs tokens) |
+   | `ADMIN_PASSWORD` | the owner's private password (not `demo123`) |
+   | `LEADMITRA_SETUP_PASSWORD` | private password for viewing setup requests |
+   | `GEMINI_API_KEY` | optional, for the LLM fallback |
 
-3. Redeploy karo. Pehli baar me tables khud ban jati hain aur demo
-   business seed ho jate hain; uske baad settings se naam/services badal
-   ke client ka bana do. `/api/health` me `"database": "postgresql"`
-   dikhna chahiye — yahi confirmation hai ki data ab permanent jagah par hai.
-4. Dhyaan do: `DATABASE_URL` set hote hi setup-requests ki list demo
-   password se nahi khulti; `LEADMITRA_SETUP_PASSWORD` set karna zaroori
-   hai. Ye jaan-bujh ke hai, kyunki us list me logo ke phone number hote
-   hain aur `demo123` sabko pata hai.
+3. Redeploy. Tables are created and demo businesses seeded on first boot;
+   then change the name/services in settings to make it the client's.
+   `/api/health` should show `"database": "postgresql"` — that confirms
+   the data now lives somewhere permanent.
+4. Note: once `DATABASE_URL` is set, the setup-requests list no longer
+   opens with the demo password; `LEADMITRA_SETUP_PASSWORD` must be set.
+   That is deliberate — the list contains people's phone numbers and
+   `demo123` is public.
 
-Note: pehli baar run karne par SQLite file khud ban jati hai aur 3 demo
-business seed ho jate hain. Database reset karna ho to `leadmitra.db` delete
-karke dobara chalao. Postgres par reset ka matlab hai database khaali
-karke redeploy — client ke data par ye kabhi mat karna.
+Note: on first run the SQLite file is created automatically and the 3
+demo businesses are seeded. To reset the demo database, delete
+`leadmitra.db` and run again. On Postgres, resetting means emptying the
+database and redeploying — never do that with client data.
 
 ## API
 
-| Method | Endpoint | Login | Kaam |
+| Method | Endpoint | Login | Purpose |
 |---|---|---|---|
-| GET | `/api/health` | – | status, version |
+| GET | `/api/health` | – | status, version, database |
 | GET | `/api/businesses` | – | business list + services |
-| POST | `/api/businesses/{slug}/chat` | – | chat ka jawab |
-| POST | `/api/businesses/{slug}/leads` | – | lead save (dedupe + score) |
-| POST | `/api/auth/login` | – | owner login, token milta hai |
+| POST | `/api/businesses/{slug}/chat` | – | chat reply |
+| POST | `/api/businesses/{slug}/leads` | – | save lead (dedupe + score) |
+| POST | `/api/auth/login` | – | owner login, returns token |
 | GET | `/api/businesses/{slug}/leads` | owner | leads, search/filter |
-| PATCH | `/api/leads/{id}/status` | owner | status badlo |
+| PATCH | `/api/leads/{id}/status` | owner | change status |
 | GET | `/api/businesses/{slug}/stats` | owner | analytics |
 | GET | `/api/businesses/{slug}/export.csv` | owner | CSV download |
-| PUT | `/api/businesses/{slug}/settings` | owner | naam/timing/price badlo |
+| PUT | `/api/businesses/{slug}/settings` | owner | change name/timings/prices |
 | PATCH | `/api/leads/{id}` | owner | status/notes/follow-up date |
 | GET | `/api/leads/{id}` | owner | lead detail + history |
 | POST | `/api/setup-enquiries` | – | free setup / demo request |
-| GET | `/api/setup-enquiries` | setup password | setup requests ki list |
+| GET | `/api/setup-enquiries` | setup password | setup requests list |
 | GET | `/widget.js` | – | embed widget script |
 | GET | `/widget-test` | – | widget test page |
 
-Security ki taraf se: password PBKDF2 se hash hote hain, token HMAC-signed aur
-expiry wala hai, chat aur lead par rate limit hai, security headers lage hain,
-aur har error ek hi format me aata hai —
+On security: passwords are hashed with PBKDF2, tokens are HMAC-signed
+with expiry, chat and lead endpoints are rate-limited, security headers
+are set, and every error comes back in one format —
 `{"error": {"code": 404, "message": "..."}}`.
 
 ## Tests
@@ -151,35 +157,38 @@ pip install pytest httpx
 pytest -q
 ```
 
-32 tests hain (31 SQLite par + 1 asli PostgreSQL par end-to-end,
-jo `pgserver` installed ho tab chalta hai, warna saaf skip ho jata hai): business isolation, login aur galat password, dusre business
-ka token reject hona, dedupe, scoring aur uski wajah, rate limit, settings
-badalne par chat ka jawab badalna, analytics ke number, CSV, XSS, length
-limit, service matching ("teeth whitening" par cleaning ka daam kabhi nahi),
-Hindi/Hinglish/Devanagari sawal, context follow-up, setup form, widget,
-lead CRM status/notes/follow-up, aur purane lead ka price freeze hona.
-GitHub par push karne se CI me bhi yahi tests chalte hain.
+32 tests (31 on SQLite + 1 end-to-end on real PostgreSQL, which runs when
+`pgserver` is installed and skips cleanly otherwise): business isolation,
+login and wrong password, another business's token being rejected,
+dedupe, scoring and its reasons, rate limiting, chat answers changing
+when settings change, analytics numbers, CSV, XSS, length limits, service
+matching (a "teeth whitening" question never returns the cleaning price),
+Hindi/Hinglish/Devanagari questions, context follow-ups, the setup form,
+the widget, lead CRM status/notes/follow-up, and older leads keeping
+their captured price. CI runs the same tests on every push to GitHub.
 
-## Known limitations (sach wala hisaab)
+## Known limitations (the honest list)
 
-- **Payments nahi hai.** Pricing page hai, lekin Razorpay billing abhi jodna
-  baki hai. Pehle customer haath se onboard karunga, phir billing lagaunga.
-- **Demo database SQLite hai, aur Render free tier par file permanent nahi
-  hai.** Restart/redeploy par demo leads aur setup requests ud sakti hain.
-  Isi liye PostgreSQL support jod diya hai: `DATABASE_URL` set karte hi
-  wahi code Postgres par chalta hai (upar client deploy wale steps dekho),
-  aur ye path asli Postgres par test bhi kiya gaya hai. Live demo abhi
-  SQLite par hi hai kyunki wahan asli customer ka data hai hi nahi; pehle
-  paying client ke setup me `DATABASE_URL` lagana pehla kaam hoga. Time
-  database me UTC me rehta hai, dashboard aur analytics India time
-  (Asia/Kolkata) me dikhte hain.
-- **WhatsApp auto-reply nahi hai.** Abhi ek-tap follow-up link hai. WhatsApp
-  Business API wala kaam baad ka hai, usme approval aur paisa dono lagta hai.
-- **Chat rule-based hai.** Price, timing, booking jaise sawalo me pakka hai.
-  Ulta-seedha sawal aaye to ya to Gemini fallback (key ho to) ya "number chhod
-  dijiye, team call karegi" — jhootha jawab dene se ye better hai.
-- **Demo data sample hai.** Asli customer milega to uske real number page par
-  tabhi dalunga jab wo khud haan bole.
+- **No payments yet.** There is a pricing page, but billing is not wired
+  up. I will onboard the first customers manually, then add billing.
+- **The demo database is SQLite, and on Render's free tier the file is
+  not permanent.** Demo leads and setup requests can be lost on
+  restart/redeploy. That is why PostgreSQL support is built in: set
+  `DATABASE_URL` and the same code runs on Postgres (see the client
+  deploy steps above), and that path has been tested against a real
+  Postgres. The live demo stays on SQLite because it holds no real
+  customer data; setting `DATABASE_URL` is the first step of the first
+  paying client's setup. Timestamps are stored in UTC; the dashboard and
+  analytics display in India time (Asia/Kolkata).
+- **No WhatsApp auto-reply.** Today it is a one-tap follow-up link.
+  WhatsApp Business API work comes later; it needs approval and costs
+  money.
+- **The chat is rule-based.** It is reliable on price, timing and booking
+  questions. For anything unusual it either uses the Gemini fallback (if
+  a key is set) or asks for a number so the team can call — better than
+  making up an answer.
+- **Demo data is sample data.** Real customer numbers will only appear on
+  the page when a customer agrees to it.
 
 ## Contact
 
