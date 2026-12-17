@@ -1,2 +1,5 @@
 fastapi>=0.110
 uvicorn>=0.29
+# Only used when DATABASE_URL points at PostgreSQL (client deployments);
+# imported lazily, SQLite demo runs without touching it.
+psycopg[binary]>=3.2

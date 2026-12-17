@@ -96,7 +96,7 @@ their most-asked question in Hindi, capture a fake lead, open the dashboard.
 > dedupe within 24 hours, hot/warm/cold scoring, conversation logging, SQL
 > analytics with revenue-pipeline estimation in rupees, a settings editor
 > that changes chatbot answers live, rate limiting, security headers and
-> structured errors. 31 automated tests pass (isolation, auth, dedupe,
+> structured errors. 32 automated tests pass (incl. PostgreSQL end-to-end) (isolation, auth, dedupe,
 > scoring, rate limit, settings-to-chat, analytics, CSV, XSS), CI runs them
 > on every push, and Docker, docker-compose and Render config are included.
 > What is not done yet — payments, Postgres, WhatsApp Business API — is

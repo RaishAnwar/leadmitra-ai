@@ -8,8 +8,9 @@ LeadMitra website par baithta hai, customer ko Hindi ya English me jawab deta
 hai, uska naam-number leke owner ke dashboard me daal deta hai. Owner ko bas
 WhatsApp par follow-up karna hota hai.
 
-Stack: Python, FastAPI, SQLite, plain HTML/CSS/JS. Koi heavy framework nahi
-rakha, taaki ek chhote server par aaram se chal jaye.
+Stack: Python, FastAPI, SQLite (demo) ya PostgreSQL (client deployment),
+plain HTML/CSS/JS. Koi heavy framework nahi rakha, taaki ek chhote server
+par aaram se chal jaye.
 
 ## Demo kaise dekhe
 
@@ -84,12 +85,38 @@ docker compose up --build
 ```
 
 Deploy ke liye `render.yaml` ready hai (Render par repo connect karo, bas).
-`.env.example` ko `.env` bana ke `LEADMITRA_SECRET` aur `ADMIN_PASSWORD`
-badal lena production me. Demo password `demo123` sirf demo ke liye hai.
+
+### Asli client ke liye deploy (paid setup)
+
+Demo SQLite par chalta hai, lekin client ka data wahan mat rakho — free
+hosting ka disk restart par saaf ho jata hai. Client setup me ye karo:
+
+1. [Neon](https://neon.tech) ya [Supabase](https://supabase.com) par free
+   Postgres database banao aur connection string copy karo
+   (`postgresql://...?sslmode=require` wali).
+2. Render dashboard me service ke Environment me ye set karo:
+
+   | Env var | Value |
+   |---|---|
+   | `DATABASE_URL` | Neon/Supabase connection string |
+   | `LEADMITRA_SECRET` | lambi random string (token sign karne ke liye) |
+   | `ADMIN_PASSWORD` | owner ka private password (`demo123` nahi) |
+   | `LEADMITRA_SETUP_PASSWORD` | setup requests dekhne ka private password |
+   | `GEMINI_API_KEY` | optional, LLM fallback ke liye |
+
+3. Redeploy karo. Pehli baar me tables khud ban jati hain aur demo
+   business seed ho jate hain; uske baad settings se naam/services badal
+   ke client ka bana do. `/api/health` me `"database": "postgresql"`
+   dikhna chahiye — yahi confirmation hai ki data ab permanent jagah par hai.
+4. Dhyaan do: `DATABASE_URL` set hote hi setup-requests ki list demo
+   password se nahi khulti; `LEADMITRA_SETUP_PASSWORD` set karna zaroori
+   hai. Ye jaan-bujh ke hai, kyunki us list me logo ke phone number hote
+   hain aur `demo123` sabko pata hai.
 
 Note: pehli baar run karne par SQLite file khud ban jati hai aur 3 demo
 business seed ho jate hain. Database reset karna ho to `leadmitra.db` delete
-karke dobara chalao.
+karke dobara chalao. Postgres par reset ka matlab hai database khaali
+karke redeploy — client ke data par ye kabhi mat karna.
 
 ## API
 
@@ -124,7 +151,8 @@ pip install pytest httpx
 pytest -q
 ```
 
-31 tests hain: business isolation, login aur galat password, dusre business
+32 tests hain (31 SQLite par + 1 asli PostgreSQL par end-to-end,
+jo `pgserver` installed ho tab chalta hai, warna saaf skip ho jata hai): business isolation, login aur galat password, dusre business
 ka token reject hona, dedupe, scoring aur uski wajah, rate limit, settings
 badalne par chat ka jawab badalna, analytics ke number, CSV, XSS, length
 limit, service matching ("teeth whitening" par cleaning ka daam kabhi nahi),
@@ -136,15 +164,15 @@ GitHub par push karne se CI me bhi yahi tests chalte hain.
 
 - **Payments nahi hai.** Pricing page hai, lekin Razorpay billing abhi jodna
   baki hai. Pehle customer haath se onboard karunga, phir billing lagaunga.
-- **Database SQLite hai, aur Render free tier par file permanent nahi hai.**
-  Ye sabse important sach hai: Render ka free instance restart/redeploy par
-  disk saaf kar deta hai, matlab demo leads aur setup requests ud sakti
-  hain. Demo ke liye theek hai, asli customer ke liye nahi. Asli customer
-  aane se pehle Postgres par jana hoga — Neon ya Supabase ka free tier
-  shuruaat ke liye kaafi hai (abhi sign up nahi kiya hai, ye sirf plan hai).
-  Schema us hisaab se rakha hai: koi SQLite-only trick nahi use ki, sirf
-  connection layer badalna padega. Time database me UTC me rehta hai,
-  dashboard aur analytics India time (Asia/Kolkata) me dikhte hain.
+- **Demo database SQLite hai, aur Render free tier par file permanent nahi
+  hai.** Restart/redeploy par demo leads aur setup requests ud sakti hain.
+  Isi liye PostgreSQL support jod diya hai: `DATABASE_URL` set karte hi
+  wahi code Postgres par chalta hai (upar client deploy wale steps dekho),
+  aur ye path asli Postgres par test bhi kiya gaya hai. Live demo abhi
+  SQLite par hi hai kyunki wahan asli customer ka data hai hi nahi; pehle
+  paying client ke setup me `DATABASE_URL` lagana pehla kaam hoga. Time
+  database me UTC me rehta hai, dashboard aur analytics India time
+  (Asia/Kolkata) me dikhte hain.
 - **WhatsApp auto-reply nahi hai.** Abhi ek-tap follow-up link hai. WhatsApp
   Business API wala kaam baad ka hai, usme approval aur paisa dono lagta hai.
 - **Chat rule-based hai.** Price, timing, booking jaise sawalo me pakka hai.

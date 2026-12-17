@@ -55,7 +55,7 @@ me ye sab sach me chalta hai:
 | Rate limit, security headers, structured errors | middleware + exception handlers |
 | Conversation log | `conversations` table |
 | Optional Gemini fallback (key na ho to rule engine) | `llm_fallback`, `.env.example` |
-| **31 automated tests, sab pass** | `tests/test_app.py` — `pytest -q` chalake dekh sakte hain |
+| **32 automated tests, sab pass (SQLite + PostgreSQL)** | `tests/test_app.py` — `pytest -q` chalake dekh sakte hain |
 | CI har push par tests chalata hai | `.github/workflows/ci.yml` |
 | Docker / docker-compose / Render deploy ready | `Dockerfile`, `docker-compose.yml`, `render.yaml` |
 
