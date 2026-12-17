@@ -49,12 +49,18 @@ DEMO_PASSWORD = os.environ.get("ADMIN_PASSWORD", "demo123")
 # so the public demo can show the flow; once a real database is attached
 # (DATABASE_URL set) the list stays locked until a private
 # LEADMITRA_SETUP_PASSWORD is configured — demo123 is public knowledge.
-SETUP_PASSWORD = os.environ.get("LEADMITRA_SETUP_PASSWORD") or (None if IS_PG else DEMO_PASSWORD)
+SETUP_PASSWORD = os.environ.get("LEADMITRA_SETUP_PASSWORD") or None
+# Public demo = SQLite + the published demo123 password. In that mode
+# seed-business settings are auto-reset (startup + 1h after a change)
+# so one visitor cannot permanently deface the shared demo, and the
+# setup-enquiry list (real phone numbers from the live form) stays
+# locked until LEADMITRA_SETUP_PASSWORD is set in the environment.
+DEMO_MODE = not IS_PG and DEMO_PASSWORD == "demo123"
 TOKEN_TTL = int(os.environ.get("TOKEN_TTL_SECONDS", "43200"))  # 12h
 RATE_CHAT = int(os.environ.get("LEADMITRA_RATE_CHAT", "30"))
 RATE_LEADS = int(os.environ.get("LEADMITRA_RATE_LEADS", "10"))
 RATE_LOGIN = int(os.environ.get("LEADMITRA_RATE_LOGIN", "10"))
-VERSION = "2.2.0"
+VERSION = "2.3.0"
 IST = ZoneInfo("Asia/Kolkata")
 STATUSES = ("New", "Contacted", "Follow-up", "Qualified", "Converted", "Lost")
 
@@ -67,6 +73,12 @@ if IS_PG and SECRET == "dev-secret-change-in-production":
 if IS_PG and DEMO_PASSWORD == "demo123":
     log.warning("ADMIN_PASSWORD is still demo123 — seeded owner logins use "
                 "it. Set a private ADMIN_PASSWORD for a client deployment.")
+if IS_PG and not SETUP_PASSWORD:
+    log.warning("LEADMITRA_SETUP_PASSWORD is not set — setup enquiries are "
+                "being stored but the list stays locked until it is set.")
+if not IS_PG and not SETUP_PASSWORD:
+    log.info("Setup-enquiry list locked (no LEADMITRA_SETUP_PASSWORD); "
+             "the public demo password never opens it.")
 
 app = FastAPI(title="LeadMitra AI", version=VERSION)
 # The embed widget runs on the customer's own website, so the public
@@ -380,6 +392,19 @@ def init_db() -> None:
             CREATE INDEX IF NOT EXISTS idx_conv_biz_created ON conversations(business_id, created_at);
             CREATE INDEX IF NOT EXISTS idx_interactions_lead ON lead_interactions(lead_id, created_at);
         """)
+        # One active lead per business+phone, enforced by the database
+        # so concurrent duplicate submissions cannot both insert.
+        # Partial indexes work the same on SQLite and PostgreSQL. If an
+        # old database already holds duplicates, log and continue —
+        # dedupe logic still applies, startup must not die.
+        try:
+            conn.execute(
+                "CREATE UNIQUE INDEX IF NOT EXISTS idx_leads_active_phone"
+                " ON leads(business_id, phone)"
+                " WHERE status IN ('New','Contacted','Follow-up','Qualified')")
+        except Exception:
+            log.warning("Could not create unique active-lead index "
+                        "(existing duplicates?); dedupe stays app-level.")
         now = now_utc()
         for biz in SEED_BUSINESSES:
             verb = "INSERT INTO" if IS_PG else "INSERT OR IGNORE INTO"
@@ -403,12 +428,36 @@ def init_db() -> None:
                         (biz_id, name, phone, service, msg, status, score, label,
                          json.dumps(reasons), value, ts, ts),
                     )
+        if DEMO_MODE:
+            # A visitor with the public demo password may edit demo
+            # settings to try them; the shared demo must not stay
+            # defaced. Reset seed businesses on every startup (and 1h
+            # after a change, see get_business).
+            for biz in SEED_BUSINESSES:
+                conn.execute(
+                    "UPDATE businesses SET name=?, timing=?, location=?, services=?"
+                    " WHERE slug=?",
+                    (biz["name"], biz["timing"], biz["location"], biz["services"], biz["slug"]))
 
 
 init_db()
 
 
+_demo_settings_changed: dict[str, float] = {}
+
+
 def get_business(slug: str) -> dict:
+    if DEMO_MODE:
+        changed = _demo_settings_changed.get(slug)
+        seed = next((b for b in SEED_BUSINESSES if b["slug"] == slug), None)
+        if seed and changed and time.time() - changed > 3600:
+            with db() as conn:
+                conn.execute(
+                    "UPDATE businesses SET name=?, timing=?, location=?, services=?"
+                    " WHERE slug=?",
+                    (seed["name"], seed["timing"], seed["location"], seed["services"], slug))
+            _demo_settings_changed.pop(slug, None)
+            log.info("Demo settings for %s auto-reset after 1h", slug)
     with db() as conn:
         row = conn.execute("SELECT * FROM businesses WHERE slug=?", (slug,)).fetchone()
     if not row:
@@ -461,8 +510,14 @@ _hits: dict[str, deque] = defaultdict(deque)
 def rate_limit(request: Request, bucket: str, limit: int) -> None:
     # Behind Render's proxy request.client is the proxy, so every visitor
     # would share one bucket and lock each other out. X-Forwarded-For's
-    # first entry is the real client there; locally it is simply absent.
-    forwarded = request.headers.get("x-forwarded-for", "")
+    # first entry is the real client there.
+    # Only trust X-Forwarded-For behind a known proxy (Render sets
+    # RENDER=true; or set LEADMITRA_TRUST_PROXY=1). Directly exposed,
+    # the header is attacker-controlled and would let anyone rotate
+    # fake IPs to dodge the limit.
+    trust_proxy = os.environ.get("RENDER") == "true" or \
+        os.environ.get("LEADMITRA_TRUST_PROXY") == "1"
+    forwarded = request.headers.get("x-forwarded-for", "") if trust_proxy else ""
     ip = forwarded.split(",")[0].strip() or \
         (request.client.host if request.client else "unknown")
     key = f"{bucket}:{ip}"
@@ -481,9 +536,18 @@ async def security_headers(request: Request, call_next):
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "SAMEORIGIN"
     response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    # unsafe-inline is required by the single-file frontend (inline
+    # script/style); everything else is locked to same-origin.
+    # frame-ancestors 'self' stops clickjacking of the dashboard; the
+    # embed widget is a <script>, not a frame, so embeds still work.
     response.headers["Content-Security-Policy"] = (
         "default-src 'self'; style-src 'self' 'unsafe-inline'; "
-        "script-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'")
+        "script-src 'self' 'unsafe-inline'; img-src 'self' data:; "
+        "connect-src 'self'; frame-ancestors 'self'; base-uri 'self'")
+    response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+    if request.url.scheme == "https" or \
+            request.headers.get("x-forwarded-proto") == "https":
+        response.headers["Strict-Transport-Security"] = "max-age=31536000"
     return response
 
 
@@ -785,6 +849,47 @@ def chat_reply(biz: dict, message: str, context: dict | None = None) -> dict:
 
     matches = match_services(raw, services)
     strong = [m for m in matches if m[1] >= 80]
+    matched_svc = matches[0][0] if matches and matches[0][1] >= 60 else last_service
+
+    # Payment / EMI / discount / refund questions outrank the generic
+    # service-price reply: "Can I pay for braces in EMI?" is a payment
+    # question, not a price question. Policies are never invented —
+    # the team confirms on call. (Verified bug from external review.)
+    svc_note_en = (f"For {matched_svc['name']} ({inr(matched_svc['price'])}), "
+                   if matched_svc else "")
+    svc_note_hi = (f"{matched_svc['name']} ({inr(matched_svc['price'])}) ke liye "
+                   if matched_svc else "")
+    if has("refund", "money back", "paisa wapas", "paise wapas", "advance wapas"):
+        return out(pick(f"{svc_note_en}refund terms are confirmed by our team — I can't "
+                        "promise a refund policy that isn't confirmed here. Share your "
+                        "number and they will explain it clearly.",
+                        f"{svc_note_hi}refund ki shartein team confirm karegi — jo policy "
+                        "yahan confirm nahi hai, uska vaada nahi karungi. Number bhej "
+                        "dijiye, wo saaf bata denge."),
+                   "refund", ask_lead=True, service=matched_svc)
+    if has("discount", "offer hai", "koi offer", "kam karo", "sasta", "छूट",
+           "discount milega", "discount hai"):
+        return out(pick(f"{svc_note_en}I don't have a discount to offer from here, and I "
+                        "won't invent one. Share your number and our team will tell you "
+                        "the best they can do.",
+                        f"{svc_note_hi}yahan se main discount nahi de sakti, aur bana ke "
+                        "bhi nahi bolungi. Number bhej dijiye, team best possible bata degi."),
+                   "discount", ask_lead=True, service=matched_svc)
+    if has("emi", "installment", "instalment", "kist", "किस्त", "payment", "pay kaise",
+           "pay kar", "upi", "card se", "cash", "advance dena", "advance payment",
+           "भुगतान", "किस्तों"):
+        return out(pick(f"{svc_note_en}EMI and payment options are confirmed by our team "
+                        "on call — I can't promise an EMI plan or payment terms that "
+                        "aren't confirmed here. Share your name and number below and "
+                        "they will confirm the options for you.",
+                        f"{svc_note_hi}EMI aur payment ke options team call par confirm "
+                        "karegi — jo EMI plan ya payment terms yahan confirm nahi hain, "
+                        "unka vaada nahi karungi. Neeche naam aur number bhej dijiye, "
+                        "wo aapke liye options confirm kar denge.",
+                        f"{svc_note_hi}EMI और payment के options टीम कॉल पर confirm करेगी — "
+                        "जो यहाँ confirm नहीं है, उसका वादा नहीं करूँगी। नीचे नाम और नंबर "
+                        "भेज दीजिए।"),
+                   "payment", ask_lead=True, service=matched_svc)
     wants_price = has("price", "cost", "charge", "charges", "kitna", "kitni", "kitne",
                       "rate", "fees", "fee", "kharcha", "daam", "कितना", "कितनी", "फीस")
     wants_book = has("book", "booking", "appointment", "slot", "karwana", "karwani",
@@ -857,20 +962,6 @@ def chat_reply(biz: dict, message: str, context: dict | None = None) -> dict:
                         f"{last_service['name']} {inr(last_service['price'])} hai."),
                    "service_price", ask_lead=True, service=last_service)
 
-    # Discount / payment / installment: never invent a policy
-    if has("discount", "offer", "kam karo", "sasta", "छूट"):
-        return out(pick("I don't have a discount to offer from here, and I won't invent one. "
-                        "Share your number and our team will tell you the best they can do.",
-                        "Yahan se main discount nahi de sakti, aur bana ke bhi nahi bolungi. "
-                        "Number bhej dijiye, team best possible bata degi."),
-                   "discount", ask_lead=True, service=last_service)
-    if has("payment", "pay kaise", "upi", "card", "cash", "installment", "kist", "emi",
-           "भुगतान", "किस्त"):
-        return out(pick("Payment options are confirmed by our team on call — I don't want to "
-                        "promise something that isn't set up. Share your number below.",
-                        "Payment ke options team call par confirm karegi — jo setup hi nahi hai, "
-                        "uska vaada nahi karungi. Neeche number bhej dijiye."),
-                   "payment", ask_lead=True, service=last_service)
     if has("home service", "ghar par", "ghar aa", "home visit"):
         return out(pick("Home service isn't in our listed services, so I can't confirm it. "
                         "Share your number and our team will check.",
@@ -1043,22 +1134,53 @@ def do_create_lead(biz: dict, body: LeadIn) -> dict:
         # A converted/lost lead is never silently reopened; a fresh
         # enquiry from that number starts a new lead instead.
         if existing and existing["status"] not in ("Converted", "Lost"):
+            # Preserve the previous enquiry instead of overwriting it:
+            # a repeat customer may have asked about two services.
+            prev = (existing["message"] or "").strip()
+            new_msg = body.message.strip()
+            if existing["service"] != service_name:
+                merged = (prev + f" | Also asked about {service_name}"
+                          + (f": {new_msg}" if new_msg else "")).strip(" |")[:500]
+            else:
+                merged = new_msg or prev
             conn.execute(
                 "UPDATE leads SET name=?, service=?, message=?, score=?, score_label=?,"
                 " score_reasons=?, estimated_value=?, updated_at=? WHERE id=?",
-                (body.name, service_name, body.message.strip(), score, label,
+                (body.name, service_name, merged, score, label,
                  json.dumps(reasons), estimated, now.isoformat(), existing["id"]))
             _log_interaction(conn, existing["id"], "repeat_enquiry",
                              f"{service_name}: {body.message.strip()}")
             return {"id": existing["id"], "status": existing["status"], "score": score,
                     "score_label": label, "score_reasons": reasons, "deduped": True,
                     "message": "We already have your enquiry — updated it. Our team will call you shortly."}
-        cur = conn.execute(
-            "INSERT INTO leads(business_id,name,phone,service,message,score,score_label,"
-            "score_reasons,estimated_value,source,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
-            (biz["id"], body.name, body.phone, service_name, body.message.strip(),
-             score, label, json.dumps(reasons), estimated, body.source,
-             now.isoformat(), now.isoformat()))
+        conn.execute("SAVEPOINT lead_insert")
+        try:
+            cur = conn.execute(
+                "INSERT INTO leads(business_id,name,phone,service,message,score,score_label,"
+                "score_reasons,estimated_value,source,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
+                (biz["id"], body.name, body.phone, service_name, body.message.strip(),
+                 score, label, json.dumps(reasons), estimated, body.source,
+                 now.isoformat(), now.isoformat()))
+        except Exception:
+            conn.execute("ROLLBACK TO SAVEPOINT lead_insert")
+            # Unique active-lead index caught a concurrent duplicate
+            # (or an older still-open lead). Update that lead instead
+            # of creating a second active one.
+            winner = conn.execute(
+                "SELECT * FROM leads WHERE business_id=? AND phone=?"
+                " AND status IN ('New','Contacted','Follow-up','Qualified')"
+                " ORDER BY id DESC", (biz["id"], body.phone)).fetchone()
+            if not winner:
+                raise
+            conn.execute(
+                "UPDATE leads SET name=?, service=?, updated_at=? WHERE id=?",
+                (body.name, service_name, now.isoformat(), winner["id"]))
+            _log_interaction(conn, winner["id"], "repeat_enquiry",
+                             f"{service_name}: {body.message.strip()}")
+            return {"id": winner["id"], "status": winner["status"], "score": score,
+                    "score_label": label, "score_reasons": reasons, "deduped": True,
+                    "message": "We already have your enquiry — updated it. Our team will call you shortly."}
+        conn.execute("RELEASE SAVEPOINT lead_insert")
         lead_id = cur.lastrowid
         _log_interaction(conn, lead_id, "created", f"{service_name}: {body.message.strip()}")
     return {"id": lead_id, "status": "New", "score": score, "score_label": label,
@@ -1091,7 +1213,8 @@ def lead_view(row: dict) -> dict:
 @app.get("/api/businesses/{slug}/leads")
 def list_leads(slug: str, authorization: str | None = Header(default=None),
                x_admin_password: str | None = Header(default=None),
-               q: str = "", status: str = "", sort: str = "score"):
+               q: str = "", status: str = "", sort: str = "score",
+               limit: int = 200, offset: int = 0):
     biz = get_business(slug)
     require_owner(biz, authorization, x_admin_password)
     sql = "SELECT * FROM leads WHERE business_id=?"
@@ -1109,8 +1232,11 @@ def list_leads(slug: str, authorization: str | None = Header(default=None),
              "oldest": "created_at ASC, id ASC",
              "follow_up": "follow_up_date IS NULL, follow_up_date ASC, score DESC"}.get(
                  sort, "score DESC, id DESC")
+    limit = max(1, min(limit, 500))
+    offset = max(0, offset)
     with db() as conn:
-        return [lead_view(dict(r)) for r in conn.execute(sql + f" ORDER BY {order}", args)]
+        return [lead_view(dict(r)) for r in conn.execute(
+            sql + f" ORDER BY {order} LIMIT ? OFFSET ?", (*args, limit, offset))]
 
 
 @app.get("/api/leads/{lead_id}")
@@ -1254,10 +1380,17 @@ def export_csv(slug: str, authorization: str | None = Header(default=None),
     with db() as conn:
         rows = [lead_view(dict(r)) for r in conn.execute(
             "SELECT * FROM leads WHERE business_id=? ORDER BY id DESC", (biz["id"],))]
+    def csv_safe(value):
+        # Spreadsheet formula injection: a lead named "=cmd|..." must
+        # open as text, not execute. Prefix a single quote (OWASP).
+        if isinstance(value, str) and value[:1] in ("=", "+", "-", "@", "\t", "\r"):
+            return "'" + value
+        return value
+
     buf = io.StringIO()
     writer = csv.DictWriter(buf, fieldnames=fields, extrasaction="ignore")
     writer.writeheader()
-    writer.writerows(rows)
+    writer.writerows({k: csv_safe(v) for k, v in row.items()} for row in rows)
     return PlainTextResponse(buf.getvalue(), media_type="text/csv",
                              headers={"Content-Disposition": f"attachment; filename={slug}-leads.csv"})
 
@@ -1274,6 +1407,8 @@ def update_settings(slug: str, body: SettingsIn,
         conn.execute("UPDATE businesses SET name=?, timing=?, location=?, services=? WHERE id=?",
                      (body.name.strip(), body.timing.strip(), body.location.strip(),
                       body.services.strip(), biz["id"]))
+    if DEMO_MODE:
+        _demo_settings_changed[slug] = time.time()
     return public_business(get_business(slug))
 
 
@@ -1306,7 +1441,8 @@ def list_setup_enquiries(x_setup_password: str | None = Header(default=None)):
     if SETUP_PASSWORD is None:
         raise HTTPException(status_code=503, detail=(
             "Setup list is locked: set LEADMITRA_SETUP_PASSWORD in the "
-            "deployment environment to view setup requests."))
+            "deployment environment to view setup requests. The public "
+            "demo password never opens this list."))
     if not x_setup_password or not hmac.compare_digest(x_setup_password, SETUP_PASSWORD):
         raise HTTPException(status_code=401, detail="Setup admin password required")
     with db() as conn:
