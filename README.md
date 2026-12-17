@@ -73,8 +73,8 @@ page. There is no real customer data in the demo.
   questions are answered by the LLM. Without a key, the rule engine
   handles everything. A key is never compulsory.
 
-The frontend also runs as a standalone static page (localStorage demo
-mode), so the public demo never looks broken.
+If the backend is unreachable, the page says so honestly — it never
+pretends a lead or setup request was saved when it was not.
 
 ## Running it
 
@@ -114,10 +114,25 @@ disks are wiped on restart. For a client setup:
    then change the name/services in settings to make it the client's.
    `/api/health` should show `"database": "postgresql"` — that confirms
    the data now lives somewhere permanent.
-4. Note: once `DATABASE_URL` is set, the setup-requests list no longer
-   opens with the demo password; `LEADMITRA_SETUP_PASSWORD` must be set.
-   That is deliberate — the list contains people's phone numbers and
-   `demo123` is public.
+4. Note: the setup-requests list never opens with the demo password —
+   not even on the public demo, because the live form collects real
+   phone numbers. Set `LEADMITRA_SETUP_PASSWORD` in the environment
+   (including on the demo deployment) to view requests. That is
+   deliberate: `demo123` is public.
+
+### Privacy, retention and backups
+
+- Lead and setup forms state why the number is collected (callback /
+  setup contact) and ask for consent before submitting.
+- Data is kept only for follow-up. There is no automatic deletion yet:
+  the owner deletes a lead/setup request on request, and demo data is
+  disposable (SQLite on free hosting resets on restart; demo business
+  settings auto-reset on startup and 1 hour after a visitor edits them).
+- For a client deployment on Postgres, turn on the provider's backups
+  (Neon/Supabase free tiers include point-in-time restore windows) and
+  export leads to CSV regularly from the dashboard. CSV exports escape
+  spreadsheet formula injection.
+- Secrets live only in environment variables, never in the repo.
 
 Note: on first run the SQLite file is created automatically and the 3
 demo businesses are seeded. To reset the demo database, delete
