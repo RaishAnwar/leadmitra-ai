@@ -121,8 +121,8 @@
     this.setAttribute("aria-expanded", open ? "true" : "false");
     if (open && !msgs.children.length) {
       addMsg(business
-        ? "Hello! Welcome to " + business.name + ". Ask me about services, prices or timings — Hindi me bhi pooch sakte hain."
-        : "Hello! Ask me about services, prices or timings — Hindi me bhi pooch sakte hain.", "bot");
+        ? "Hello! Welcome to " + business.name + ". Ask me about services, prices or timings — in English or Hindi."
+        : "Hello! Ask me about services, prices or timings — in English or Hindi.", "bot");
       showChips(["What are your prices?", "What are your timings?", "I want to book"]);
     }
   };
