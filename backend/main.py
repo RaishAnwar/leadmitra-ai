@@ -179,12 +179,12 @@ SEED_BUSINESSES = [
         "timing": "Mon–Sat, 10 AM – 8 PM", "location": "MP Nagar, Bhopal",
         "services": "Teeth Cleaning ₹799|Root Canal ₹4,999|Braces ₹24,999|Teeth Whitening ₹5,999|Dental Implant ₹19,999",
         "leads": [
-            ("Priya Sharma", "9876543210", "Teeth Cleaning", "Weekend slot chahiye", "Converted", 0),
-            ("Aman Verma", "9812345678", "Root Canal", "Dard hai, urgent hai", "Contacted", 1),
-            ("Sneha Patel", "9900011122", "Braces", "EMI option hai kya?", "New", 2),
-            ("Rohit Kumar", "9765432109", "Teeth Whitening", "Shaadi se pehle karwana hai", "New", 3),
+            ("Priya Sharma", "9876543210", "Teeth Cleaning", "Needs a weekend slot", "Converted", 0),
+            ("Aman Verma", "9812345678", "Root Canal", "In pain, urgent", "Contacted", 1),
+            ("Sneha Patel", "9900011122", "Braces", "Is there an EMI option?", "New", 2),
+            ("Rohit Kumar", "9765432109", "Teeth Whitening", "Wants it done before the wedding", "New", 3),
             ("Kavita Singh", "9654321098", "Teeth Cleaning", "", "Converted", 5),
-            ("Arjun Mehta", "9543210987", "Dental Implant", "Price confirm karo", "Contacted", 6),
+            ("Arjun Mehta", "9543210987", "Dental Implant", "Please confirm the price", "Contacted", 6),
         ],
     },
     {
@@ -192,8 +192,8 @@ SEED_BUSINESSES = [
         "timing": "All days, 10 AM – 9 PM", "location": "Arera Colony, Bhopal",
         "services": "Haircut & Styling ₹399|Hair Spa ₹999|Keratin Treatment ₹2,999|Bridal Makeup ₹9,999|Manicure & Pedicure ₹799",
         "leads": [
-            ("Ananya Gupta", "9822011223", "Bridal Makeup", "December me shaadi hai, trial chahiye", "New", 0),
-            ("Riya Khan", "9822033445", "Keratin Treatment", "Baalo me frizz bahut hai", "Contacted", 2),
+            ("Ananya Gupta", "9822011223", "Bridal Makeup", "Wedding in December, wants a trial", "New", 0),
+            ("Riya Khan", "9822033445", "Keratin Treatment", "Hair is very frizzy", "Contacted", 2),
             ("Meera Joshi", "9822055667", "Hair Spa", "", "Converted", 4),
         ],
     },
@@ -202,9 +202,9 @@ SEED_BUSINESSES = [
         "timing": "Mon–Sat, 7 AM – 9 PM", "location": "Kolar Road, Bhopal",
         "services": "Class 10 Maths ₹1,500|JEE Foundation ₹3,500|NEET Biology ₹3,000|Spoken English ₹999|Class 12 Physics ₹2,000",
         "leads": [
-            ("Vikash Yadav", "9425011223", "JEE Foundation", "Beta class 11 me hai, demo class chahiye", "New", 1),
-            ("Pooja Rani", "9425033445", "Spoken English", "Job interview ke liye seekhna hai", "Contacted", 3),
-            ("Sandeep Tiwari", "9425055667", "Class 10 Maths", "Board exam ki taiyari", "Converted", 6),
+            ("Vikash Yadav", "9425011223", "JEE Foundation", "Son is in class 11, wants a demo class", "New", 1),
+            ("Pooja Rani", "9425033445", "Spoken English", "Wants to learn for a job interview", "Contacted", 3),
+            ("Sandeep Tiwari", "9425055667", "Class 10 Maths", "Preparing for board exams", "Converted", 6),
         ],
     },
 ]
