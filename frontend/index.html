@@ -261,13 +261,9 @@ footer{padding:36px 0;color:var(--muted);font-size:13.5px;border-top:1px solid v
     <h2>What you see after an enquiry</h2>
     <p class="lead">A short walkthrough: the customer asks, the assistant answers from your approved list, callback details are captured, and the lead appears in your dashboard with a score and follow-up draft. Preview below uses fictional demo data.</p>
     <div class="preview" aria-label="Fictional dashboard preview">
-      <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:12px"><b>GlowCare Dental Clinic — leads</b><span class="note">Fictional sample data</span></div>
+      <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:12px"><b id="previewTitle">GlowCare Dental Clinic — leads</b><span class="note" id="previewMeta">Fictional sample data</span></div>
       <div class="tablewrap"><table><thead><tr><th>Lead</th><th>Service</th><th>Score</th><th>Status</th><th>Next step</th></tr></thead>
-      <tbody>
-      <tr><td><b>James Miller</b><br><span class="note">+1 512 555 0102</span></td><td>Root Canal<br><span class="note">$649</span></td><td><span class="pill hot">HOT</span></td><td>New</td><td>Call first</td></tr>
-      <tr><td><b>Sophia Nguyen</b><br><span class="note">+1 512 555 0103</span></td><td>Braces<br><span class="note">$2,499</span></td><td><span class="pill warm">WARM</span></td><td>New</td><td>Send payment-plan details</td></tr>
-      <tr><td><b>Emily Carter</b><br><span class="note">+1 512 555 0101</span></td><td>Teeth Cleaning<br><span class="note">$129</span></td><td><span class="pill cold">COLD</span></td><td>Converted</td><td>Done</td></tr>
-      </tbody></table></div>
+      <tbody id="previewRows"></tbody></table></div>
       <p class="note" style="margin-top:12px">Score is a simple rule based on service value and urgency words, not machine learning. Open the live dashboard below to try search, sorting, status updates and CSV export.</p>
     </div>
   </section>
@@ -361,7 +357,7 @@ footer{padding:36px 0;color:var(--muted);font-size:13.5px;border-top:1px solid v
       <div>
         <label>Enquiries you get per month <output id="oEnq">120</output></label>
         <input type="range" id="rEnq" min="20" max="1000" step="10" value="120" oninput="calcRoi()">
-        <label>Average bill / ticket size <output id="oTicket">$120</output></label>
+        <label><span id="ticketLabel">Average bill / ticket size (USD)</span> <output id="oTicket">$120</output></label>
         <input type="range" id="rTicket" min="20" max="2000" step="10" value="120" oninput="calcRoi()">
         <label>Enquiries currently lost (no reply / late reply) <output id="oLost">35%</output></label>
         <input type="range" id="rLost" min="5" max="80" step="5" value="35" oninput="calcRoi()">
@@ -371,11 +367,11 @@ footer{padding:36px 0;color:var(--muted);font-size:13.5px;border-top:1px solid v
         <input type="range" id="rConv" min="5" max="60" step="5" value="25" oninput="calcRoi()">
         <label>Your gross margin on a bill <output id="oMargin">60%</output></label>
         <input type="range" id="rMargin" min="10" max="100" step="5" value="60" oninput="calcRoi()">
-        <label>LeadMitra setup cost you are comparing <output id="oPlan">$49</output></label>
+        <label><span id="planLabel">One-time setup cost you are comparing (USD)</span> <output id="oPlan">$49</output></label>
         <input type="range" id="rPlan" min="49" max="499" step="10" value="49" oninput="calcRoi()">
       </div>
       <div class="roi-out">
-        <small>ESTIMATED NET BENEFIT / MONTH — NOT A GUARANTEE</small>
+        <small>ESTIMATED MONTHLY BENEFIT BEFORE ONE-TIME SETUP — NOT A GUARANTEE</small>
         <b id="roiAmt">$0</b>
         <p id="roiText"></p>
         <dl id="roiDetail"></dl>
@@ -513,7 +509,8 @@ const BUSINESSES={
  ["Ananya Iyer","919900011122","Deep Cleaning","Before Diwali cleaning for a 3BHK","Converted",4]]}
 }
 
-let current="glowcare-dental", apiMode=null, token="", adminPass="", leadsCache=[], chatContext={}, detailId=null;
+let current="glowcare-dental", apiMode=null, token="", adminPass="", leadsCache=[], chatContext={}, detailId=null, lastIntent="";
+const roiState={USD:{ticket:120,plan:49},INR:{ticket:1000,plan:49}};
 const STATUSES=["New","Contacted","Follow-up","Qualified","Converted","Lost"];
 const biz=()=>BUSINESSES[current];
 function renderSwitcher(){
@@ -536,10 +533,24 @@ function renderBiz(){
   setName.value=b.name;setTiming.value=b.timing;setLocation.value=b.location;
   setServices.value=b.services.map(([n,p,sfx])=>`${n} ${CUR[b.currency]||"$"}${p.toLocaleString(b.currency==="INR"?"en-IN":"en-US")}${sfx||""}`).join("\n");
   setCurrency.value=b.currency||"USD";setTimezone.value=b.timezone||"UTC";setDateFormat.value=b.date_format||"DMY";
-  renderSwitcher();
+  renderSwitcher();renderPreview();syncRoiCurrency();
+}
+function fmtPhone(ph){const d=String(ph).replace(/\D/g,"");
+  if(d.length===12&&d.startsWith("91"))return "+91 "+d.slice(2,7)+" "+d.slice(7);
+  if(d.length===11&&d.startsWith("1"))return "+1 "+d.slice(1,4)+" "+d.slice(4,7)+" "+d.slice(7);
+  return "+"+d}
+function renderPreview(){
+  const b=biz(),price=n=>{const x=b.services.find(v=>v[0]===n);return x?inr(x[1])+(x[2]||""):"—"};
+  const pill={New:["hot","HOT"],Contacted:["warm","WARM"],Converted:["cold","COLD"],Lost:["cold","COLD"]};
+  const next={New:"Call first",Contacted:"Follow up",Converted:"Done",Lost:"Closed"};
+  document.getElementById("previewTitle").textContent=b.name+" — leads";
+  document.getElementById("previewMeta").textContent=b.category+" · "+b.location+" · "+(b.currency||"USD")+" · Fictional sample data";
+  document.getElementById("previewRows").innerHTML=b.seed.slice(0,3).map(([name,phone,service,msg,status])=>{
+    const [cls,label]=pill[status]||["cold","COLD"];
+    return `<tr><td><b>${esc(name)}</b><br><span class="note">${esc(fmtPhone(phone))}</span></td><td>${esc(service)}<br><span class="note">${esc(price(service))}</span></td><td><span class="pill ${cls}">${label}</span></td><td>${esc(status)}</td><td>${esc(next[status]||"Follow up")}</td></tr>`}).join("");
 }
 function switchBiz(slug){
-  current=slug;token="";adminPass="";chatContext={};detailId=null;
+  current=slug;token="";adminPass="";chatContext={};detailId=null;lastIntent="";
   document.getElementById("dashBody").classList.add("hidden");
   document.getElementById("dashTop").classList.add("hidden");
   document.getElementById("loginForm").classList.remove("hidden");
@@ -557,8 +568,11 @@ function showSuggestions(list){
   chips.innerHTML=list.slice(0,3).map(c=>`<button class="chip" onclick="quick(this.textContent)">${esc(c)}</button>`).join("");
 }
 function preselectService(service){
-  if(!service)return;
+  // Always sync the form to the latest intent: a matched service is
+  // selected, anything else clears a stale selection to General.
   const sel=document.getElementById("lfService");
+  sel.value="General Enquiry";
+  if(!service)return;
   for(const o of sel.options)if(o.value===service||o.text===service){sel.value=o.value;break}
 }
 async function sendChat(text){
@@ -569,32 +583,33 @@ async function sendChat(text){
   catch(e){apiMode=false;sendBtn.disabled=false;sendBtn.textContent="Send";
     addMsg("Sorry, I could not connect to the assistant just now. The server may be waking up. Please try again in a minute.","bot");return}
   sendBtn.disabled=false;sendBtn.textContent="Send";
-  chatContext=out.context||{};
+  chatContext=out.context||{};lastIntent=out.intent||"";
   setTimeout(()=>{addMsg(out.reply,"bot");showSuggestions(out.suggestions);
-    if(out.ask_lead){preselectService(out.service);
-      document.getElementById("leadForm").classList.add("show")}},320);
+    preselectService(out.service||null);
+    if(out.ask_lead)document.getElementById("leadForm").classList.add("show")},320);
 }
 function quick(t){sendChat(t)}
 document.getElementById("chatForm").onsubmit=e=>{e.preventDefault();
   const i=document.getElementById("chatInput");if(!i.value.trim())return;
   sendChat(i.value.trim());i.value=""};
 
+document.getElementById("lfService").addEventListener("change",()=>{lastIntent=""});
 document.getElementById("leadForm").onsubmit=async e=>{
   e.preventDefault();
   const lead={name:lfName.value.trim(),phone:lfPhone.value.replace(/\D/g,"").replace(/^00(?=\d{9,})/,""),
-              service:lfService.value,message:lfMsg.value.trim()};
+              service:lfService.value,intent:lastIntent,message:lfMsg.value.trim()};
   if(lead.name.length<2)return addMsg("Please enter your name.","bot");
   if(!/^\d{7,15}$/.test(lead.phone))return addMsg("Please enter a valid phone number with country code, e.g. +1 512 555 0101.","bot");
   let saved=false,note="";
   try{const r=await fetch(`/api/businesses/${current}/leads`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(lead)});
-    if(r.ok){const d=await r.json();note=d.deduped?" (updated your earlier enquiry)":"";saved=true;apiMode=true}
+    if(r.ok){const d=await r.json();note=d.deduped?" (updated your earlier enquiry)":"";if(d.service)lead.service=d.service;saved=true;apiMode=true}
     else{const d=await r.json().catch(()=>null);
       addMsg((d&&d.error&&d.error.message)||"That did not save. Please check the number and try again.","bot");return}}
   catch(err){apiMode=false;
     addMsg("That did not save — connection problem. Your request was NOT recorded, please try again in a minute.","bot");return}
   document.getElementById("leadForm").classList.remove("show");
   addMsg(`Thank you, ${lead.name.split(" ")[0]}! Your ${lead.service} callback request is saved${note}. This is not a confirmed booking. Our team will call ${lead.phone} to confirm.`,"bot");
-  e.target.reset();
+  e.target.reset();lastIntent="";preselectService(null);
   if(adminPass||token)loadDashboard();
 };
 
@@ -860,31 +875,53 @@ async function copyEmbed(){
 }
 
 /* ---------- ROI ---------- */
-function calcRoi(){const usdFmt=n=>"$"+Number(n||0).toLocaleString("en-US");
+function roiCurrency(){return biz().currency||"USD"}
+function syncRoiCurrency(){
+  const cur=roiCurrency(),st=roiState[cur]||(roiState[cur]={ticket:120,plan:49});
+  const ticket=document.getElementById("rTicket"),plan=document.getElementById("rPlan");
+  if(cur==="INR"){ticket.min=100;ticket.max=20000;ticket.step=100}
+  else{ticket.min=20;ticket.max=2000;ticket.step=10}
+  ticket.value=st.ticket;
+  plan.min=49;plan.max=499;plan.step=10;plan.value=st.plan;
+  // Setup is priced from $49; no INR price is invented, so for an INR
+  // business the setup slider is disabled and shown separately.
+  plan.disabled=(cur!=="USD");
+  document.getElementById("ticketLabel").textContent="Average bill / ticket size ("+cur+")";
+  document.getElementById("planLabel").textContent=cur==="USD"
+    ?"One-time setup cost you are comparing (USD)"
+    :"One-time setup (priced from $49, agreed separately)";
+  calcRoi();
+}
+function calcRoi(){
+  const cur=roiCurrency(),fmt=n=>moneyFmt(Math.round(n),biz());
   const enq=+rEnq.value,ticket=+rTicket.value,lost=+rLost.value,rec=+rRec.value,
         conv=+rConv.value,margin=+rMargin.value,plan=+rPlan.value;
-  oEnq.textContent=enq;oTicket.textContent="$"+ticket.toLocaleString("en-US");oLost.textContent=lost+"%";
+  const st=roiState[cur]||(roiState[cur]={ticket:120,plan:49});
+  st.ticket=ticket;if(cur==="USD")st.plan=plan;
+  oEnq.textContent=enq;oTicket.textContent=fmt(ticket);oLost.textContent=lost+"%";
   oRec.textContent=rec+"%";oConv.textContent=conv+"%";oMargin.textContent=margin+"%";
-  oPlan.textContent="$"+plan.toLocaleString("en-US");
+  oPlan.textContent=cur==="USD"?"$"+plan.toLocaleString("en-US"):"from $49";
   const missed=enq*lost/100,recovered=missed*rec/100,customers=recovered*conv/100,
-        revenue=customers*ticket,profit=revenue*margin/100,net=profit-plan,
-        roi=plan>0?Math.round(100*net/plan):0,
-        breakEven=(ticket*margin/100)>0?Math.ceil(plan/(ticket*margin/100)):0;
-  roiAmt.textContent=(net<0?"−":"")+usdFmt(Math.abs(Math.round(net)));
-  roiText.textContent=net>=0
-    ?`About ${customers.toFixed(1)} extra customers a month — the ${usdFmt(plan)} setup pays for itself with ${breakEven} extra customer${breakEven===1?"":"s"}.`
-    :`On these assumptions the setup does not pay for itself — you would be ${usdFmt(Math.abs(Math.round(net)))} short. You would need more enquiries, or a smaller scope would suit you better.`;
-  roiDetail.innerHTML=[
+        revenue=customers*ticket,profit=revenue*margin/100,
+        payback=(cur==="USD"&&profit>0)?plan/profit:null,
+        breakEven=(ticket*margin/100)>0?Math.ceil((cur==="USD"?plan:0)/(ticket*margin/100)):0;
+  // Monthly benefit is shown before the one-time setup cost; setup is
+  // never deducted as if it were a monthly charge.
+  roiAmt.textContent=fmt(profit);
+  roiText.textContent=profit>0
+    ?`About ${customers.toFixed(1)} extra customers a month, worth an estimated ${fmt(profit)} in monthly gross profit before the one-time setup cost.`
+    :`On these assumptions there is no estimated monthly benefit yet — try your real enquiry volume and ticket size.`;
+  const rows=[
     ["Enquiries missed today",Math.round(missed)+" / month"],
     ["Recoverable with instant reply",recovered.toFixed(1)+" / month"],
     ["Extra customers (estimate)",customers.toFixed(1)+" / month"],
-    ["Extra revenue (estimate)",usdFmt(Math.round(revenue))],
-    ["Extra gross profit at "+margin+"% margin",usdFmt(Math.round(profit))],
-    ["Setup cost compared","−"+usdFmt(plan)],
-    ["Net monthly benefit (estimate)",(net<0?"−":"")+usdFmt(Math.abs(Math.round(net)))],
-    ["Return on setup cost",roi+"%"],
-    ["Break-even",breakEven+" extra customer"+(breakEven===1?"":"s")+" / month"]]
-    .map(([k,v])=>`<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("");
+    ["Extra revenue (estimate)",fmt(revenue)+" / month"],
+    ["Monthly gross profit at "+margin+"% margin (estimate)",fmt(profit)+" / month"],
+    ["One-time setup cost (separate, not monthly)",cur==="USD"?"$"+plan.toLocaleString("en-US"):"from $49, agreed at setup"],
+    ["Payback period (estimate)",payback===null?(cur==="USD"?"—":"Agreed with setup quote"):(payback<1?"Under 1 month":payback.toFixed(1)+" months")]];
+  if(cur==="USD")rows.push(["First month after setup (estimate)",(profit-plan<0?"−":"")+fmt(Math.abs(profit-plan))],
+    ["Break-even",breakEven+" extra customer"+(breakEven===1?"":"s")+" to cover setup"]);
+  roiDetail.innerHTML=rows.map(([k,v])=>`<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("");
 }
 function pickPlan(plan){
   const sel=document.getElementById("suPlan");

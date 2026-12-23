@@ -706,6 +706,9 @@ class LeadIn(BaseModel):
     name: str = Field(max_length=80)
     phone: str = Field(max_length=25)
     service: str = Field(max_length=120)
+    # Latest chat intent, so an unsupported question cannot inherit a
+    # stale service selection from an earlier enquiry.
+    intent: str = Field(default="", max_length=40)
     message: str = Field(default="", max_length=500)
     source: str = Field(default="website-chat", max_length=40)
 
@@ -1009,7 +1012,7 @@ def chat_reply(biz: dict, message: str, context: dict | None = None) -> dict:
                         "Share your number and our team will confirm.",
                         f"Party makeup hamari price list me nahi hai, isliye daam nahi bolungi.{extra} "
                         "Number bhej dijiye, team confirm kar degi."),
-                   "out_of_scope", ask_lead=True, service=bridal)
+                   "out_of_scope", ask_lead=True)
 
     matches = match_services(raw, services)
     strong = [m for m in matches if m[1] >= 80]
@@ -1214,12 +1217,12 @@ def chat_reply(biz: dict, message: str, context: dict | None = None) -> dict:
 
     llm = llm_fallback(biz, raw, hindi)
     if llm:
-        return out(llm, "llm", ask_lead=True, service=last_service)
+        return out(llm, "llm", ask_lead=True)
     return out(pick("I can help with services, prices, timings and bookings. For anything "
                     "else, leave your number and our team will call you.",
                     "Main service, price, timing aur booking me madad kar sakti hu. Baaki ke "
                     "liye number chhod dijiye, team call kar legi."),
-               "fallback", ask_lead=True, service=last_service,
+               "fallback", ask_lead=True,
                suggestions=[s["name"] for s in services[:2]] + book_suggestions[:1])
 
 
@@ -1325,7 +1328,7 @@ def _fire_webhook(biz: dict, result: dict, body: LeadIn) -> None:
         return
     payload = {"event": "lead.updated" if result.get("deduped") else "lead.created",
                "business": biz["slug"], "lead_id": result.get("id"),
-               "name": body.name, "phone": body.phone, "service": body.service,
+               "name": body.name, "phone": body.phone, "service": result.get("service", body.service),
                "message": body.message, "status": result.get("status"),
                "score": result.get("score"), "score_label": result.get("score_label"),
                "currency": biz_currency(biz)}
@@ -1339,6 +1342,10 @@ def do_create_lead(biz: dict, body: LeadIn) -> dict:
     # rewrite history in the pipeline numbers.
     match = next((s for s in services if s["name"].lower() == body.service.strip().lower()), None)
     service_name = match["name"] if match else body.service.strip()
+    if body.intent in ("fallback", "out_of_scope", "llm"):
+        # Latest question was unsupported/unrelated: never attach the
+        # previous enquiry's service to this lead.
+        service_name, match = "General Enquiry", None
     estimated = match["price"] if match else 0
     score, label, reasons = score_lead(service_name, body.message, services)
     now = now_utc()
@@ -1365,7 +1372,7 @@ def do_create_lead(biz: dict, body: LeadIn) -> dict:
                  json.dumps(reasons), estimated, now.isoformat(), existing["id"]))
             _log_interaction(conn, existing["id"], "repeat_enquiry",
                              f"{service_name}: {body.message.strip()}")
-            result = {"id": existing["id"], "status": existing["status"], "score": score,
+            result = {"id": existing["id"], "service": service_name, "status": existing["status"], "score": score,
                     "score_label": label, "score_reasons": reasons, "deduped": True,
                     "message": "We already have your enquiry — updated it. Our team will call you shortly."}
             _fire_webhook(biz, result, body)
@@ -1394,7 +1401,7 @@ def do_create_lead(biz: dict, body: LeadIn) -> dict:
                 (body.name, service_name, now.isoformat(), winner["id"]))
             _log_interaction(conn, winner["id"], "repeat_enquiry",
                              f"{service_name}: {body.message.strip()}")
-            result = {"id": winner["id"], "status": winner["status"], "score": score,
+            result = {"id": winner["id"], "service": service_name, "status": winner["status"], "score": score,
                     "score_label": label, "score_reasons": reasons, "deduped": True,
                     "message": "We already have your enquiry — updated it. Our team will call you shortly."}
             _fire_webhook(biz, result, body)
@@ -1402,7 +1409,7 @@ def do_create_lead(biz: dict, body: LeadIn) -> dict:
         conn.execute("RELEASE SAVEPOINT lead_insert")
         lead_id = cur.lastrowid
         _log_interaction(conn, lead_id, "created", f"{service_name}: {body.message.strip()}")
-    result = {"id": lead_id, "status": "New", "score": score, "score_label": label,
+    result = {"id": lead_id, "service": service_name, "status": "New", "score": score, "score_label": label,
             "score_reasons": reasons, "deduped": False,
             "message": "Callback request saved. This is not a confirmed booking — "
                        "our team will call you to confirm."}

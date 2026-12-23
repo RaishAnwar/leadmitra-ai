@@ -13,6 +13,7 @@
   var context = {};
   var business = null;
   var leadOpen = false;
+  var lastIntent = "";
 
   var host = document.createElement("div");
   host.id = "leadmitra-widget";
@@ -87,8 +88,10 @@
   function openLead(service) {
     leadOpen = true;
     leadForm.classList.add("show");
+    // Always sync to latest intent; no service clears stale selection.
+    var sel = leadForm.service;
+    sel.value = "General Enquiry";
     if (service) {
-      var sel = leadForm.service;
       for (var i = 0; i < sel.options.length; i++) {
         if (sel.options[i].value === service) { sel.selectedIndex = i; break; }
       }
@@ -106,6 +109,7 @@
       return r.json();
     }).then(function (out) {
       context = out.context || {};
+      lastIntent = out.intent || "";
       addMsg(out.reply, "bot");
       showChips(out.suggestions);
       if (out.ask_lead) openLead(out.service);
@@ -134,12 +138,14 @@
     send(input.value.trim());
     input.value = "";
   };
+  leadForm.service.onchange = function () { lastIntent = ""; };
   leadForm.onsubmit = function (e) {
     e.preventDefault();
     var lead = {
       name: leadForm.name.value.trim(),
       phone: leadForm.phone.value.replace(/\D/g, "").replace(/^00(?=\d{9,})/, ""),
       service: leadForm.service.value,
+      intent: lastIntent,
       message: leadForm.message.value.trim(),
       source: "embed-widget"
     };

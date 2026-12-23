@@ -721,3 +721,44 @@ def test_setup_enquiries_locked_for_public():
     r2 = client.get("/api/setup-enquiries",
                     headers={"X-Setup-Password": "demo123"})
     assert r2.status_code in (401, 503)
+
+
+def test_ac_then_laptop_clears_service_and_lead():
+    first = chat(HOME, "AC service ka price kya hai?")
+    assert first["service"] == "AC Service"
+    assert first["context"]["last_service"] == "AC Service"
+    second = chat(HOME, "Do you sell laptops?", first["context"])
+    assert second["intent"] == "fallback"
+    assert second["service"] is None
+    assert second["context"]["last_service"] is None
+    # Even if a stale form value is submitted, backend must not attach it.
+    r = client.post(f"/api/businesses/{HOME}/leads", json={
+        "name": "Stale Test", "phone": "+91 98111 22233",
+        "service": "AC Service", "intent": second["intent"],
+        "message": "Do you sell laptops?"})
+    assert r.status_code == 201, r.text
+    assert r.json()["service"] == "General Enquiry"
+    leads = client.get(f"/api/businesses/{HOME}/leads", headers=login(HOME)).json()
+    mine = [x for x in leads if x["phone"] == "919811122233"]
+    assert mine and mine[0]["service"] == "General Enquiry"
+    # Changing to another valid service updates selection.
+    changed = chat(HOME, "What is the plumbing visit price?", first["context"])
+    assert changed["service"] == "Plumbing Visit"
+    assert changed["context"]["last_service"] == "Plumbing Visit"
+
+
+def test_frontend_roi_preview_and_form_sync_hooks():
+    html = client.get("/").text
+    # ROI follows selected business currency; setup separated, not monthly.
+    assert "syncRoiCurrency" in html and "roiState" in html
+    assert "INR:{ticket:1000" in html
+    assert "One-time setup cost (separate, not monthly)" in html
+    assert "Payback period (estimate)" in html
+    assert "from $49, agreed at setup" in html
+    assert "ESTIMATED MONTHLY BENEFIT BEFORE ONE-TIME SETUP" in html
+    # Dashboard preview is rendered per selected business.
+    assert 'id="previewRows"' in html and "renderPreview" in html
+    assert "previewTitle" in html and "Fictional sample data" in html
+    # Form selection always syncs, clearing stale service to General.
+    assert 'sel.value="General Enquiry"' in html
+    assert "preselectService(out.service||null)" in html
