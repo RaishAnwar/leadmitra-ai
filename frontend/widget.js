@@ -53,11 +53,11 @@
     "</style>" +
     '<button class="btn" aria-haspopup="dialog" aria-expanded="false">Chat with us</button>' +
     '<div class="panel" role="dialog" aria-label="Chat">' +
-    '  <div class="head"><div><b class="bname">Loading…</b><small class="bmeta">Replies instantly · Hindi + English</small></div>' +
+    '  <div class="head"><div><b class="bname">Loading…</b><small class="bmeta">Replies instantly</small></div>' +
     '  <button class="close" aria-label="Close chat">&times;</button></div>' +
     '  <div class="msgs" aria-live="polite"></div><div class="chips"></div>' +
     '  <form class="lead"><input name="name" placeholder="Your name" maxlength="80" required>' +
-    '  <input name="phone" placeholder="Mobile number" inputmode="numeric" maxlength="15" required>' +
+    '  <input name="phone" placeholder="Phone number with country code" inputmode="tel" maxlength="25" required>' +
     '  <select name="service" aria-label="Service"></select>' +
     '  <input name="message" placeholder="Any message (optional)" maxlength="300">' +
     '  <button type="submit">Request a callback</button></form>' +
@@ -121,8 +121,8 @@
     this.setAttribute("aria-expanded", open ? "true" : "false");
     if (open && !msgs.children.length) {
       addMsg(business
-        ? "Hello! Welcome to " + business.name + ". Ask me about services, prices or timings — in English or Hindi."
-        : "Hello! Ask me about services, prices or timings — in English or Hindi.", "bot");
+        ? "Hello! Welcome to " + business.name + ". Ask me about services, prices or hours."
+        : "Hello! Ask me about services, prices or hours.", "bot");
       showChips(["What are your prices?", "What are your timings?", "I want to book"]);
     }
   };
@@ -138,13 +138,13 @@
     e.preventDefault();
     var lead = {
       name: leadForm.name.value.trim(),
-      phone: leadForm.phone.value.replace(/\D/g, "").replace(/^91(?=\d{10}$)/, ""),
+      phone: leadForm.phone.value.replace(/\D/g, "").replace(/^00(?=\d{9,})/, ""),
       service: leadForm.service.value,
       message: leadForm.message.value.trim(),
       source: "embed-widget"
     };
     if (lead.name.length < 2) return addMsg("Please enter your name.", "bot");
-    if (!/^[6-9]\d{9}$/.test(lead.phone)) return addMsg("Please enter a valid 10-digit mobile number.", "bot");
+    if (!/^\d{7,15}$/.test(lead.phone)) return addMsg("Please enter a valid phone number with country code, e.g. +1 512 555 0101.", "bot");
     fetch(origin + "/api/businesses/" + encodeURIComponent(slug) + "/leads", {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify(lead)

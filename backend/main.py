@@ -8,9 +8,8 @@ One deployment serves many businesses (slug based), each with its own
 services/prices, leads and owner login.
 Run: uvicorn backend.main:app --reload
 
-Timestamps are stored in UTC and reported in Asia/Kolkata, because the
-businesses using this are in India and "today's leads" must mean the
-Indian business day, not the UTC day.
+Timestamps are stored in UTC. The created_at_ist field name is kept
+for API compatibility; the dashboard labels dates neutrally.
 """
 import base64
 import csv
@@ -61,7 +60,7 @@ RATE_CHAT = int(os.environ.get("LEADMITRA_RATE_CHAT", "30"))
 RATE_LEADS = int(os.environ.get("LEADMITRA_RATE_LEADS", "10"))
 RATE_LOGIN = int(os.environ.get("LEADMITRA_RATE_LOGIN", "10"))
 VERSION = "2.3.0"
-IST = ZoneInfo("Asia/Kolkata")
+IST = ZoneInfo("UTC")  # neutral reporting timezone; name kept for compat
 STATUSES = ("New", "Contacted", "Follow-up", "Qualified", "Converted", "Lost")
 
 logging.basicConfig(level=os.environ.get("LEADMITRA_LOG_LEVEL", "INFO"),
@@ -188,38 +187,50 @@ def hash_password(password: str, salt: str) -> str:
 SEED_BUSINESSES = [
     {
         "slug": "glowcare-dental", "name": "GlowCare Dental Clinic", "category": "Dental Clinic",
-        "timing": "Mon–Sat, 10 AM – 8 PM", "location": "MP Nagar, Bhopal",
-        "services": "Teeth Cleaning ₹799|Root Canal ₹4,999|Braces ₹24,999|Teeth Whitening ₹5,999|Dental Implant ₹19,999",
+        "timing": "Mon–Sat, 9 AM – 6 PM", "location": "Austin, TX",
+        "services": "Teeth Cleaning $129|Root Canal $649|Braces $2,499|Teeth Whitening $299|Dental Implant $1,899",
         "leads": [
-            ("Priya Sharma", "9876543210", "Teeth Cleaning", "Needs a weekend slot", "Converted", 0),
-            ("Aman Verma", "9812345678", "Root Canal", "In pain, urgent", "Contacted", 1),
-            ("Sneha Patel", "9900011122", "Braces", "Is there an EMI option?", "New", 2),
-            ("Rohit Kumar", "9765432109", "Teeth Whitening", "Wants it done before the wedding", "New", 3),
-            ("Kavita Singh", "9654321098", "Teeth Cleaning", "", "Converted", 5),
-            ("Arjun Mehta", "9543210987", "Dental Implant", "Please confirm the price", "Contacted", 6),
+            ("Emily Carter", "15125550101", "Teeth Cleaning", "Needs a weekend slot", "Converted", 0),
+            ("James Miller", "15125550102", "Root Canal", "In pain, urgent", "Contacted", 1),
+            ("Sophia Nguyen", "15125550103", "Braces", "Is there a payment plan option?", "New", 2),
+            ("Liam Johnson", "15125550104", "Teeth Whitening", "Wants it done before the wedding", "New", 3),
+            ("Ava Thompson", "15125550105", "Teeth Cleaning", "", "Converted", 5),
+            ("Noah Williams", "15125550106", "Dental Implant", "Please confirm the price", "Contacted", 6),
         ],
     },
     {
         "slug": "stylekart-salon", "name": "StyleKart Salon & Spa", "category": "Salon & Spa",
-        "timing": "All days, 10 AM – 9 PM", "location": "Arera Colony, Bhopal",
-        "services": "Haircut & Styling ₹399|Hair Spa ₹999|Keratin Treatment ₹2,999|Bridal Makeup ₹9,999|Manicure & Pedicure ₹799",
+        "timing": "Open daily, 10 AM – 8 PM", "location": "Denver, CO",
+        "services": "Haircut & Styling $45|Hair Spa $85|Keratin Treatment $180|Bridal Makeup $250|Manicure & Pedicure $55",
         "leads": [
-            ("Ananya Gupta", "9822011223", "Bridal Makeup", "Wedding in December, wants a trial", "New", 0),
-            ("Riya Khan", "9822033445", "Keratin Treatment", "Hair is very frizzy", "Contacted", 2),
-            ("Meera Joshi", "9822055667", "Hair Spa", "", "Converted", 4),
+            ("Olivia Brown", "13035550111", "Bridal Makeup", "Wedding in December, wants a trial", "New", 0),
+            ("Mia Davis", "13035550112", "Keratin Treatment", "Hair is very frizzy", "Contacted", 2),
+            ("Charlotte Wilson", "13035550113", "Hair Spa", "", "Converted", 4),
         ],
     },
     {
-        "slug": "apex-coaching", "name": "Apex Coaching Academy", "category": "Coaching Institute",
-        "timing": "Mon–Sat, 7 AM – 9 PM", "location": "Kolar Road, Bhopal",
-        "services": "Class 10 Maths ₹1,500|JEE Foundation ₹3,500|NEET Biology ₹3,000|Spoken English ₹999|Class 12 Physics ₹2,000",
+        "slug": "apex-coaching", "name": "Apex Coaching Academy", "category": "Tutoring & Coaching",
+        "timing": "Mon–Sat, 8 AM – 8 PM", "location": "Toronto, ON",
+        "services": "Grade 10 Maths $120/mo|SAT Prep $249/mo|Biology Tutoring $180/mo|English Speaking $99/mo|Grade 12 Physics $160/mo",
         "leads": [
-            ("Vikash Yadav", "9425011223", "JEE Foundation", "Son is in class 11, wants a demo class", "New", 1),
-            ("Pooja Rani", "9425033445", "Spoken English", "Wants to learn for a job interview", "Contacted", 3),
-            ("Sandeep Tiwari", "9425055667", "Class 10 Maths", "Preparing for board exams", "Converted", 6),
+            ("Ethan Moore", "14165550121", "SAT Prep", "Son is in grade 11, wants a trial class", "New", 1),
+            ("Amelia Taylor", "14165550122", "English Speaking", "Wants to learn for a job interview", "Contacted", 3),
+            ("Lucas Anderson", "14165550123", "Grade 10 Maths", "Preparing for final exams", "Converted", 6),
         ],
     },
 ]
+
+# Pre-internationalization demo seed leads, so a live demo database can
+# refresh its fictional sample rows on startup without touching real leads.
+LEGACY_SEED_LEADS = {
+    "glowcare-dental": [("Priya Sharma", "9876543210"), ("Aman Verma", "9812345678"),
+                        ("Sneha Patel", "9900011122"), ("Rohit Kumar", "9765432109"),
+                        ("Kavita Singh", "9654321098"), ("Arjun Mehta", "9543210987")],
+    "stylekart-salon": [("Ananya Gupta", "9822011223"), ("Riya Khan", "9822033445"),
+                        ("Meera Joshi", "9822055667")],
+    "apex-coaching": [("Vikash Yadav", "9425011223"), ("Pooja Rani", "9425033445"),
+                      ("Sandeep Tiwari", "9425055667")],
+}
 
 
 def parse_services(raw: str) -> list[dict]:
@@ -228,9 +239,12 @@ def parse_services(raw: str) -> list[dict]:
         part = part.strip()
         if not part:
             continue
-        m = re.match(r"^(.*?)\s*₹\s*([\d,]+)$", part)
+        m = re.match(r"^(.*?)\s*[₹$]\s*([\d,]+)(\s*/\s*mo(?:nth)?)?$", part)
         if m:
-            out.append({"name": m.group(1).strip(), "price": int(m.group(2).replace(",", ""))})
+            svc = {"name": m.group(1).strip(), "price": int(m.group(2).replace(",", ""))}
+            if m.group(3):
+                svc["suffix"] = "/mo"
+            out.append(svc)
         else:
             out.append({"name": part, "price": 0})
     return out
@@ -245,11 +259,11 @@ def score_lead(service: str, message: str, services: list[dict]) -> tuple[int, s
     score, reasons = 10, []
     if service and service.lower() != "general enquiry":
         reasons.append(f"Asked about a specific service ({service})")
-    if price >= 10000:
+    if price >= 1000:
         score += 30; reasons.append("High-value service")
-    elif price >= 4000:
+    elif price >= 250:
         score += 20; reasons.append("Mid/high-value service")
-    elif price >= 1000:
+    elif price >= 100:
         score += 10
     text = message.lower()
     for kw, pts, why in [
@@ -257,8 +271,9 @@ def score_lead(service: str, message: str, services: list[dict]) -> tuple[int, s
             ("shaadi", 20, "Wedding coming up"), ("today", 15, "Wants it today"),
             ("aaj", 15, "Wants it today"), ("kal", 10, "Wants it tomorrow"),
             ("book", 15, "Asked to book"), ("appointment", 15, "Asked for an appointment"),
-            ("slot", 10, "Asked for a slot"), ("emi", 10, "Asked about EMI/installments"),
-            ("installment", 10, "Asked about EMI/installments"),
+            ("slot", 10, "Asked for a slot"), ("emi", 10, "Asked about a payment plan"),
+            ("installment", 10, "Asked about a payment plan"),
+            ("payment plan", 10, "Asked about a payment plan"),
             ("demo", 10, "Asked for a demo class"), ("trial", 10, "Asked for a trial"),
             ("interview", 10, "Interview coming up"), ("exam", 10, "Exam coming up"),
             ("callback", 15, "Asked for a callback"), ("call karo", 15, "Asked for a callback")]:
@@ -435,9 +450,27 @@ def init_db() -> None:
             # after a change, see get_business).
             for biz in SEED_BUSINESSES:
                 conn.execute(
-                    "UPDATE businesses SET name=?, timing=?, location=?, services=?"
+                    "UPDATE businesses SET name=?, category=?, timing=?, location=?, services=?"
                     " WHERE slug=?",
-                    (biz["name"], biz["timing"], biz["location"], biz["services"], biz["slug"]))
+                    (biz["name"], biz["category"], biz["timing"], biz["location"],
+                     biz["services"], biz["slug"]))
+                # Refresh only the known fictional legacy seed rows to the
+                # international samples; visitor/real leads are untouched.
+                row = conn.execute("SELECT id FROM businesses WHERE slug=?",
+                                   (biz["slug"],)).fetchone()
+                if not row:
+                    continue
+                services = parse_services(biz["services"])
+                for (old_name, old_phone), (name, phone, service, msg, _st, _d) in zip(
+                        LEGACY_SEED_LEADS.get(biz["slug"], []), biz["leads"]):
+                    score, label, reasons = score_lead(service, msg, services)
+                    value = next((s["price"] for s in services if s["name"] == service), 0)
+                    conn.execute(
+                        "UPDATE leads SET name=?, phone=?, service=?, message=?, score=?,"
+                        " score_label=?, score_reasons=?, estimated_value=?"
+                        " WHERE business_id=? AND name=? AND phone=?",
+                        (name, phone, service, msg, score, label, json.dumps(reasons),
+                         value, row["id"], old_name, old_phone))
 
 
 init_db()
@@ -453,9 +486,10 @@ def get_business(slug: str) -> dict:
         if seed and changed and time.time() - changed > 3600:
             with db() as conn:
                 conn.execute(
-                    "UPDATE businesses SET name=?, timing=?, location=?, services=?"
+                    "UPDATE businesses SET name=?, category=?, timing=?, location=?, services=?"
                     " WHERE slug=?",
-                    (seed["name"], seed["timing"], seed["location"], seed["services"], slug))
+                    (seed["name"], seed["category"], seed["timing"], seed["location"],
+                     seed["services"], slug))
             _demo_settings_changed.pop(slug, None)
             log.info("Demo settings for %s auto-reset after 1h", slug)
     with db() as conn:
@@ -572,11 +606,14 @@ async def unhandled_error(request: Request, exc: Exception):
 
 
 def clean_phone(v: str) -> str:
+    """International numbers: optional +, 7-15 digits (ITU E.164 range).
+    Stored as digits only (country code included when given) so the
+    same number dedupes and wa.me links work without forcing a prefix."""
     digits = re.sub(r"\D", "", v)
-    if digits.startswith("91") and len(digits) == 12:
+    if digits.startswith("00") and len(digits) > 9:
         digits = digits[2:]
-    if not re.fullmatch(r"[6-9]\d{9}", digits):
-        raise ValueError("Enter a valid 10-digit Indian mobile number")
+    if not re.fullmatch(r"\d{7,15}", digits):
+        raise ValueError("Enter a valid phone number with country code, e.g. +1 512 555 0101")
     return digits
 
 
@@ -594,7 +631,7 @@ class ChatIn(BaseModel):
 
 class LeadIn(BaseModel):
     name: str = Field(max_length=80)
-    phone: str = Field(max_length=20)
+    phone: str = Field(max_length=25)
     service: str = Field(max_length=120)
     message: str = Field(default="", max_length=500)
     source: str = Field(default="website-chat", max_length=40)
@@ -623,7 +660,7 @@ class SetupIn(BaseModel):
     name: str = Field(max_length=80)
     business_name: str = Field(max_length=120)
     category: str = Field(max_length=80)
-    phone: str = Field(max_length=20)
+    phone: str = Field(max_length=25)
     email: str = Field(default="", max_length=120)
     city: str = Field(default="", max_length=80)
     website: str = Field(default="", max_length=200)
@@ -687,10 +724,16 @@ SERVICE_ALIASES = {
     "neet biology": ["neet", "नीट"],
     "spoken english": ["english speaking", "angrezi bolna", "english seekhna", "स्पोकन इंग्लिश"],
     "class 12 physics": ["class 12", "12th physics", "physics", "फिजिक्स"],
+    "grade 10 maths": ["grade 10", "10th grade maths", "10th grade math", "maths", "math"],
+    "sat prep": ["sat", "sat preparation", "sat course", "sat tutoring"],
+    "biology tutoring": ["biology", "bio tutoring"],
+    "english speaking": ["spoken english", "english speaking course", "speaking english"],
+    "grade 12 physics": ["grade 12", "12th grade physics", "physics"],
 }
 # Words that appear in several service names and must never decide alone.
 GENERIC_WORDS = {"teeth", "hair", "class", "treatment", "styling", "foundation",
-                 "biology", "english", "makeup", "service", "course"}
+                 "biology", "english", "makeup", "service", "course", "grade",
+                 "prep", "tutoring", "speaking"}
 
 HINDI_WORDS = {"kya", "hai", "hain", "chahiye", "kitna", "kitni", "kitne", "kab", "kahan",
                "mujhe", "karwana", "karwani", "batao", "milega", "milegi", "lagega",
@@ -751,8 +794,12 @@ def match_services(message: str, services: list[dict]) -> list[tuple[dict, int]]
     return sorted(scored, key=lambda x: -x[1])
 
 
-def inr(n: int) -> str:
-    return "₹" + f"{n:,}"
+def usd(n: int) -> str:
+    return "$" + f"{n:,}"
+
+
+def money(svc: dict) -> str:
+    return usd(svc["price"]) + svc.get("suffix", "")
 
 
 def llm_fallback(biz: dict, message: str, hindi: bool) -> str | None:
@@ -761,7 +808,7 @@ def llm_fallback(biz: dict, message: str, hindi: bool) -> str | None:
     if not key:
         return None
     model = os.environ.get("GEMINI_MODEL", "gemini-1.5-flash")
-    services = ", ".join(f"{s['name']} {inr(s['price'])}" for s in parse_services(biz["services"]))
+    services = ", ".join(f"{s['name']} {money(s)}" for s in parse_services(biz["services"]))
     prompt = (
         f"You are the friendly assistant for {biz['name']} ({biz['category']}) in {biz['location']}. "
         f"Timings: {biz['timing']}. Services: {services}. "
@@ -809,7 +856,7 @@ def chat_reply(biz: dict, message: str, context: dict | None = None) -> dict:
     def has(*phrases: str) -> bool:
         return any(_phrase_in(normalize(p), text) for p in phrases)
 
-    listing = ", ".join(f"{s['name']} {inr(s['price'])}" for s in services)
+    listing = ", ".join(f"{s['name']} {money(s)}" for s in services)
     book_suggestions = [pick("I want to book", "Booking karni hai"),
                         pick("What are your timings?", "Timing kya hai?")]
 
@@ -824,7 +871,7 @@ def chat_reply(biz: dict, message: str, context: dict | None = None) -> dict:
     if has("human", "doctor se baat", "insaan se baat", "owner se baat", "staff se baat",
            "kisi se baat", "real person", "baat karni hai", "call me", "call karo",
            "phone karo", "number do", "contact number", "मुझे डॉक्टर से बात करनी है"):
-        return out(pick("Of course. Share your name and mobile number below and our team will call you back.",
+        return out(pick("Of course. Share your name and phone number below and our team will call you back.",
                         "Bilkul. Neeche apna naam aur mobile number bhej dijiye, team aapko call kar legi.",
                         "बिल्कुल। नीचे अपना नाम और मोबाइल नंबर भेज दीजिए, टीम आपको कॉल कर लेगी।"),
                    "human_handoff", ask_lead=True, service=last_service)
@@ -840,7 +887,7 @@ def chat_reply(biz: dict, message: str, context: dict | None = None) -> dict:
 
     if has("party makeup"):
         bridal = next((s for s in services if "bridal" in s["name"].lower()), None)
-        extra = (f" Bridal Makeup is {inr(bridal['price'])}." if bridal else "")
+        extra = (f" Bridal Makeup is {money(bridal)}." if bridal else "")
         return out(pick(f"Party makeup isn't in our price list, so I won't quote it.{extra} "
                         "Share your number and our team will confirm.",
                         f"Party makeup hamari price list me nahi hai, isliye daam nahi bolungi.{extra} "
@@ -851,13 +898,13 @@ def chat_reply(biz: dict, message: str, context: dict | None = None) -> dict:
     strong = [m for m in matches if m[1] >= 80]
     matched_svc = matches[0][0] if matches and matches[0][1] >= 60 else last_service
 
-    # Payment / EMI / discount / refund questions outrank the generic
-    # service-price reply: "Can I pay for braces in EMI?" is a payment
+    # Payment plan / discount / refund questions outrank the generic
+    # service-price reply: "Can I pay for braces in installments?" is a payment
     # question, not a price question. Policies are never invented —
     # the team confirms on call. (Verified bug from external review.)
-    svc_note_en = (f"For {matched_svc['name']} ({inr(matched_svc['price'])}), "
+    svc_note_en = (f"For {matched_svc['name']} ({money(matched_svc)}), "
                    if matched_svc else "")
-    svc_note_hi = (f"{matched_svc['name']} ({inr(matched_svc['price'])}) ke liye "
+    svc_note_hi = (f"{matched_svc['name']} ({money(matched_svc)}) ke liye "
                    if matched_svc else "")
     if has("refund", "money back", "paisa wapas", "paise wapas", "advance wapas"):
         return out(pick(f"{svc_note_en}refund terms are confirmed by our team — I can't "
@@ -875,11 +922,11 @@ def chat_reply(biz: dict, message: str, context: dict | None = None) -> dict:
                         f"{svc_note_hi}yahan se main discount nahi de sakti, aur bana ke "
                         "bhi nahi bolungi. Number bhej dijiye, team best possible bata degi."),
                    "discount", ask_lead=True, service=matched_svc)
-    if has("emi", "installment", "instalment", "kist", "किस्त", "payment", "pay kaise",
+    if has("emi", "installment", "installments", "instalment", "instalments", "payment plan", "pay monthly", "kist", "किस्त", "payment", "pay kaise",
            "pay kar", "upi", "card se", "cash", "advance dena", "advance payment",
            "भुगतान", "किस्तों"):
-        return out(pick(f"{svc_note_en}EMI and payment options are confirmed by our team "
-                        "on call — I can't promise an EMI plan or payment terms that "
+        return out(pick(f"{svc_note_en}payment plan options are confirmed by our team "
+                        "on call — I can't promise a payment plan or terms that "
                         "aren't confirmed here. Share your name and number below and "
                         "they will confirm the options for you.",
                         f"{svc_note_hi}EMI aur payment ke options team call par confirm "
@@ -898,11 +945,11 @@ def chat_reply(biz: dict, message: str, context: dict | None = None) -> dict:
     # Comparison / two services in one message: answer both, invent nothing
     if len(strong) >= 2:
         (a, _), (b, _) = strong[0], strong[1]
-        return out(pick(f"{a['name']} is {inr(a['price'])} and {b['name']} is {inr(b['price'])}. "
-                        f"Together that is {inr(a['price'] + b['price'])}. "
+        return out(pick(f"{a['name']} is {money(a)} and {b['name']} is {money(b)}. "
+                        f"Together that is {usd(a['price'] + b['price'])}. "
                         "Which one would you like to book?",
-                        f"{a['name']} {inr(a['price'])} hai aur {b['name']} {inr(b['price'])}. "
-                        f"Dono mila ke {inr(a['price'] + b['price'])} hoga. "
+                        f"{a['name']} {money(a)} hai aur {b['name']} {money(b)}. "
+                        f"Dono mila ke {usd(a['price'] + b['price'])} hoga. "
                         "Kaunsi booking karni hai?"),
                    "comparison", ask_lead=True, service=a)
 
@@ -910,18 +957,18 @@ def chat_reply(biz: dict, message: str, context: dict | None = None) -> dict:
     if matches and matches[0][1] >= 60 and (len(matches) == 1 or matches[0][1] - matches[1][1] >= 15):
         svc = matches[0][0]
         if wants_book and not wants_price:
-            return out(pick(f"Sure, {svc['name']} ({inr(svc['price'])}). Share your name and mobile "
+            return out(pick(f"Sure, {svc['name']} ({money(svc)}). Share your name and phone "
                             "number below — our team will call to confirm the time. "
                             "I can't confirm a slot from here.",
-                            f"Bilkul, {svc['name']} ({inr(svc['price'])}). Neeche naam aur mobile number "
+                            f"Bilkul, {svc['name']} ({money(svc)}). Neeche naam aur mobile number "
                             "bhej dijiye — team call karke time confirm karegi. "
                             "Slot main yahan se confirm nahi kar sakti."),
                        "booking", ask_lead=True, service=svc)
-        return out(pick(f"{svc['name']} is {inr(svc['price'])}. Would you like to book? "
-                        "Share your name and mobile number and our team will call you back.",
-                        f"{svc['name']} {inr(svc['price'])} hai. Booking karni hai? Naam aur mobile "
+        return out(pick(f"{svc['name']} is {money(svc)}. Would you like to book? "
+                        "Share your name and phone number and our team will call you back.",
+                        f"{svc['name']} {money(svc)} hai. Booking karni hai? Naam aur mobile "
                         "number bhej dijiye, team call kar legi.",
-                        f"{svc['name']} {inr(svc['price'])} है। बुकिंग करनी है? नाम और मोबाइल नंबर "
+                        f"{svc['name']} {money(svc)} है। बुकिंग करनी है? नाम और मोबाइल नंबर "
                         "भेज दीजिए, टीम कॉल कर लेगी।"),
                    "service_price", ask_lead=True, service=svc, suggestions=book_suggestions)
 
@@ -958,8 +1005,8 @@ def chat_reply(biz: dict, message: str, context: dict | None = None) -> dict:
                         "Naam aur number bhej dijiye — team call karke availability confirm karegi."),
                    "availability", ask_lead=True, service=last_service)
     if wants_price and last_service and len(tokens) <= 4:
-        return out(pick(f"{last_service['name']} is {inr(last_service['price'])}.",
-                        f"{last_service['name']} {inr(last_service['price'])} hai."),
+        return out(pick(f"{last_service['name']} is {money(last_service)}.",
+                        f"{last_service['name']} {money(last_service)} hai."),
                    "service_price", ask_lead=True, service=last_service)
 
     if has("home service", "ghar par", "ghar aa", "home visit"):
@@ -986,7 +1033,7 @@ def chat_reply(biz: dict, message: str, context: dict | None = None) -> dict:
            "ravivaar", "kab khulta", "batch timing", "समय", "रविवार"):
         sunday_asked = has("sunday", "ravivaar", "रविवार")
         timing_l = biz["timing"].lower()
-        if sunday_asked and "all days" in timing_l:
+        if sunday_asked and ("all days" in timing_l or "daily" in timing_l):
             return out(pick(f"Yes, we are open on Sunday too. Timings: {biz['timing']}.",
                             f"Haan, Sunday ko bhi khula hai. Timing: {biz['timing']}."),
                        "timing", suggestions=book_suggestions)
@@ -1357,7 +1404,7 @@ def do_stats(biz: dict) -> dict:
         "pipeline_value": sum(value(r) for r in rows if r["status"] in open_statuses),
         "lost_value": sum(value(r) for r in rows if r["status"] == "Lost"),
         "conversations": conversations,
-        "timezone": "Asia/Kolkata",
+        "timezone": "UTC",
     }
 
 

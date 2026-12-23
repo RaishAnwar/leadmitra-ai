@@ -66,10 +66,10 @@ def test_multi_business_listing_and_isolation():
 def test_chat_is_business_specific_and_bilingual():
     r = client.post(f"/api/businesses/{DENTAL}/chat",
                     json={"message": "Root canal ka price kya hai?"})
-    assert "4,999" in r.json()["reply"] and r.json()["ask_lead"] is True
+    assert "$649" in r.json()["reply"] and r.json()["ask_lead"] is True
     r = client.post(f"/api/businesses/{SALON}/chat",
                     json={"message": "Bridal makeup ka price?"})
-    assert "9,999" in r.json()["reply"]
+    assert "$250" in r.json()["reply"]
 
 
 def test_auth_token_flow_and_wrong_password():
@@ -140,18 +140,18 @@ def test_settings_change_reflected_in_chat():
     auth = login(COACHING)
     biz = client.get(f"/api/businesses/{COACHING}").json()
     services = "|".join(
-        f"{s['name']} ₹{1299 if s['name'] == 'Spoken English' else s['price']:,}"
+        f"{s['name']} ${129 if s['name'] == 'English Speaking' else s['price']:,}{s.get('suffix','')}"
         for s in biz["services"])
     r = client.put(f"/api/businesses/{COACHING}/settings", headers=auth, json={
         "name": biz["name"], "timing": biz["timing"],
         "location": biz["location"], "services": services})
     assert r.status_code == 200
     reply = client.post(f"/api/businesses/{COACHING}/chat",
-                        json={"message": "Spoken English ka price kya hai?"}).json()["reply"]
-    assert "1,299" in reply
+                        json={"message": "What is the English Speaking price?"}).json()["reply"]
+    assert "$129" in reply
     # Restore the demo price so later tests see the seeded value.
     services = "|".join(
-        f"{s['name']} ₹{999 if s['name'] == 'Spoken English' else s['price']:,}"
+        f"{s['name']} ${99 if s['name'] == 'English Speaking' else s['price']:,}{s.get('suffix','')}"
         for s in biz["services"])
     client.put(f"/api/businesses/{COACHING}/settings", headers=auth, json={
         "name": biz["name"], "timing": biz["timing"],
@@ -159,7 +159,7 @@ def test_settings_change_reflected_in_chat():
     # Settings endpoint is owner-only.
     assert client.put(f"/api/businesses/{COACHING}/settings", json={
         "name": "X", "timing": "Y", "location": "Z",
-        "services": "A ₹100"}).status_code == 401
+        "services": "A $100"}).status_code == 401
 
 
 def test_analytics_shape_and_revenue():
@@ -171,8 +171,8 @@ def test_analytics_shape_and_revenue():
         assert key in stats, key
     assert len(stats["leads_by_day"]) == 7
     assert stats["total_leads"] >= 6
-    # Two seeded converted Teeth Cleaning leads at ₹799 each.
-    assert stats["estimated_revenue"] >= 1598
+    # Two seeded converted Teeth Cleaning leads at $129 each.
+    assert stats["estimated_revenue"] >= 258
     assert stats["pipeline_value"] > 0
     assert stats["conversations"] >= 2  # chat calls above were logged
 
@@ -211,26 +211,26 @@ def chat(slug, message, context=None):
 def test_whitening_is_not_cleaning():
     # The verified bug: a shared word ("teeth") picked the wrong service.
     out = chat(DENTAL, "What is the price of teeth whitening?")
-    assert "5,999" in out["reply"] and "799" not in out["reply"]
+    assert "$299" in out["reply"] and "$129" not in out["reply"]
     assert out["service"] == "Teeth Whitening"
     out = chat(DENTAL, "Teeth cleaning charges?")
-    assert "799" in out["reply"] and out["service"] == "Teeth Cleaning"
+    assert "$129" in out["reply"] and out["service"] == "Teeth Cleaning"
 
 
 def test_service_aliases_hinglish_and_devanagari():
     cases = [
-        (DENTAL, "RCT kitne ka hai?", "Root Canal", "4,999"),
-        (DENTAL, "Daant saaf karwane ka kitna lagega?", "Teeth Cleaning", "799"),
-        (DENTAL, "दांत साफ करवाने का कितना लगता है?", "Teeth Cleaning", "799"),
-        (DENTAL, "Braces ka kharcha?", "Braces", "24,999"),
-        (SALON, "Haircut kitne ka hai?", "Haircut & Styling", "399"),
-        (SALON, "Bridal makeup charges?", "Bridal Makeup", "9,999"),
-        (SALON, "Hair spa ka price?", "Hair Spa", "999"),
-        (SALON, "Ladies haircut available hai?", "Haircut & Styling", "399"),
-        (COACHING, "JEE ki fees kitni hai?", "JEE Foundation", "3,500"),
-        (COACHING, "NEET ka course available hai?", "NEET Biology", "3,000"),
-        (COACHING, "Class 10 maths ka fee?", "Class 10 Maths", "1,500"),
-        (COACHING, "Spoken English available hai?", "Spoken English", "999"),
+        (DENTAL, "RCT kitne ka hai?", "Root Canal", "$649"),
+        (DENTAL, "Daant saaf karwane ka kitna lagega?", "Teeth Cleaning", "$129"),
+        (DENTAL, "दांत साफ करवाने का कितना लगता है?", "Teeth Cleaning", "$129"),
+        (DENTAL, "Braces ka kharcha?", "Braces", "$2,499"),
+        (SALON, "Haircut kitne ka hai?", "Haircut & Styling", "$45"),
+        (SALON, "Bridal makeup charges?", "Bridal Makeup", "$250"),
+        (SALON, "Hair spa ka price?", "Hair Spa", "$85"),
+        (SALON, "Ladies haircut available hai?", "Haircut & Styling", "$45"),
+        (COACHING, "What is the SAT Prep fee?", "SAT Prep", "$249/mo"),
+        (COACHING, "Is biology tutoring available?", "Biology Tutoring", "$180/mo"),
+        (COACHING, "Grade 10 maths fee?", "Grade 10 Maths", "$120/mo"),
+        (COACHING, "Is English speaking available?", "English Speaking", "$99/mo"),
     ]
     for slug, q, service, price in cases:
         out = chat(slug, q)
@@ -241,12 +241,12 @@ def test_service_aliases_hinglish_and_devanagari():
 def test_two_services_answered_together():
     out = chat(DENTAL, "Cleaning aur whitening dono ka kitna?")
     assert out["intent"] == "comparison"
-    assert "799" in out["reply"] and "5,999" in out["reply"] and "6,798" in out["reply"]
+    assert "$129" in out["reply"] and "$299" in out["reply"] and "$428" in out["reply"]
 
 
 def test_unlisted_service_never_quoted():
     out = chat(SALON, "Party makeup aur bridal makeup me difference?")
-    assert "9,999" in out["reply"]            # bridal is listed
+    assert "$250" in out["reply"]            # bridal is listed
     assert "price list me nahi" in out["reply"]  # party makeup is not invented
     out = chat(SALON, "Home service dete ho?")
     assert out["intent"] == "out_of_scope" and out["ask_lead"] is True
@@ -256,7 +256,7 @@ def test_intents_from_the_brief():
     cases = [
         (DENTAL, "Sunday ko khula hai?", "timing", "band"),
         (SALON, "Sunday booking possible hai?", "timing", "khula"),
-        (DENTAL, "Clinic kaha hai?", "location", "MP Nagar"),
+        (DENTAL, "Clinic kaha hai?", "location", "Austin, TX"),
         (DENTAL, "Mujhe doctor se baat karni hai.", "human_handoff", None),
         (DENTAL, "I want to talk to a human.", "human_handoff", None),
         (DENTAL, "Is there any discount?", "discount", None),
@@ -321,7 +321,7 @@ def test_callback_service_preserved_end_to_end():
     leads = client.get(f"/api/businesses/{DENTAL}/leads", headers=login()).json()
     saved = next(l for l in leads if l["phone"] == "9000000010")
     assert saved["service"] == "Root Canal"
-    assert saved["estimated_value"] == 4999
+    assert saved["estimated_value"] == 649
     assert saved["score_reasons"]  # explanation stored
     stats = client.get(f"/api/businesses/{DENTAL}/stats", headers=login()).json()
     assert any(t["service"] == "Root Canal" for t in stats["top_services"])
@@ -330,8 +330,8 @@ def test_callback_service_preserved_end_to_end():
 def test_setup_enquiry_flow_and_separation(monkeypatch):
     payload = {"name": "Owner One", "business_name": "Smile Dental",
                "category": "Dental Clinic", "phone": "9000000011",
-               "email": "owner@example.com", "city": "Bhopal",
-               "plan": "Growth ₹1,999", "kind": "setup", "consent": True,
+               "email": "owner@example.com", "city": "Austin, TX",
+               "plan": "Growth (scoped quote)", "kind": "setup", "consent": True,
                "preferred_time": "Shaam ko", "requirements": "2 chairs hain"}
     r = client.post("/api/setup-enquiries", json=payload)
     assert r.status_code == 201, r.text
@@ -421,31 +421,31 @@ def test_estimated_value_frozen_at_capture():
     auth = login(SALON)
     biz = client.get(f"/api/businesses/{SALON}").json()
     services = "|".join(
-        f"{s['name']} ₹{1999 if s['name'] == 'Hair Spa' else s['price']:,}"
+        f"{s['name']} ${120 if s['name'] == 'Hair Spa' else s['price']:,}"
         for s in biz["services"])
     client.put(f"/api/businesses/{SALON}/settings", headers=auth, json={
         "name": biz["name"], "timing": biz["timing"],
         "location": biz["location"], "services": services})
     detail = client.get(f"/api/leads/{lead_id}", headers=auth).json()
-    assert detail["estimated_value"] == 999  # capture price, not new price
+    assert detail["estimated_value"] == 85  # capture price, not new price
     # Restore the demo price for other tests.
     services = "|".join(
-        f"{s['name']} ₹{999 if s['name'] == 'Hair Spa' else s['price']:,}"
+        f"{s['name']} ${85 if s['name'] == 'Hair Spa' else s['price']:,}"
         for s in biz["services"])
     client.put(f"/api/businesses/{SALON}/settings", headers=auth, json={
         "name": biz["name"], "timing": biz["timing"],
         "location": biz["location"], "services": services})
 
 
-def test_stats_ist_and_estimate_labels():
+def test_stats_timezone_and_estimate_labels():
     stats = client.get(f"/api/businesses/{DENTAL}/stats", headers=login()).json()
-    assert stats["timezone"] == "Asia/Kolkata"
+    assert stats["timezone"] == "UTC"
     for key in ("by_temperature", "new_leads", "hot_leads", "follow_ups_today",
                 "follow_ups_overdue", "estimated_converted_revenue", "lost_value"):
         assert key in stats, key
     assert set(stats["by_status"]) == {"New", "Contacted", "Follow-up",
                                        "Qualified", "Converted", "Lost"}
-    # A lead created "now" lands in today's IST bucket.
+    # A lead created "now" lands in today's bucket.
     client.post(f"/api/businesses/{DENTAL}/leads", json={
         "name": "Today User", "phone": "9000000015", "service": "Braces",
         "message": ""})
@@ -466,9 +466,9 @@ def test_score_reasons_explained():
 # ------------------------------------------------- 2.3 review-round fixes
 def test_payment_emi_discount_refund_outrank_price():
     # Verified bug: this used to return only price + booking prompt.
-    out = chat(DENTAL, "Can I pay for braces in EMI?")
+    out = chat(DENTAL, "Can I pay for braces in installments?")
     assert out["intent"] == "payment"
-    assert "EMI" in out["reply"] and "24,999" in out["reply"]
+    assert "payment plan" in out["reply"] and "$2,499" in out["reply"]
     assert "confirm" in out["reply"].lower() and out["ask_lead"] is True
     assert out["service"] == "Braces"
     # Hinglish + Devanagari variants.
@@ -478,12 +478,12 @@ def test_payment_emi_discount_refund_outrank_price():
     assert out["intent"] == "payment"
     # Discount and refund with a service named.
     out = chat(DENTAL, "Root canal par discount milega?")
-    assert out["intent"] == "discount" and "4,999" in out["reply"]
+    assert out["intent"] == "discount" and "$649" in out["reply"]
     out = chat(SALON, "Bridal makeup ka refund policy kya hai?")
     assert out["intent"] == "refund"
     # Plain price question still gets the price.
     out = chat(DENTAL, "Braces ka price kya hai?")
-    assert out["intent"] == "service_price" and "24,999" in out["reply"]
+    assert out["intent"] == "service_price" and "$2,499" in out["reply"]
 
 
 def test_csv_formula_injection_escaped():
@@ -506,7 +506,7 @@ def test_tenant_token_cannot_cross_businesses():
                       headers=dental_auth).status_code == 401
     assert client.put(f"/api/businesses/{SALON}/settings", headers=dental_auth,
                       json={"name": "X", "timing": "Y", "location": "Z",
-                            "services": "A ₹100"}).status_code == 401
+                            "services": "A $100"}).status_code == 401
 
 
 def test_rate_limit_ignores_spoofed_forwarded_for(monkeypatch):
@@ -552,7 +552,7 @@ def test_demo_settings_auto_reset(monkeypatch):
     client.put(f"/api/businesses/{COACHING}/settings", headers=auth, json={
         "name": "Hacked Coaching", "timing": biz["timing"],
         "location": biz["location"],
-        "services": "|".join(f"{s['name']} ₹{s['price']:,}" for s in biz["services"])})
+        "services": "|".join(f"{s['name']} ${s['price']:,}{s.get('suffix','')}" for s in biz["services"])})
     assert client.get(f"/api/businesses/{COACHING}").json()["name"] == "Hacked Coaching"
     # Simulate the 1-hour expiry.
     monkeypatch.setitem(main._demo_settings_changed, COACHING,
@@ -571,3 +571,37 @@ def test_frontend_defines_render_switcher():
     html = client.get("/").text
     assert "function renderSwitcher()" in html
     assert 'id="switcher"' in html
+
+
+def test_international_phone_and_usd_parsing():
+    import backend.main as main
+    # USD with monthly suffix, rupee still parses for old settings.
+    assert main.parse_services("SAT Prep $249/mo|Cleaning ₹799") == [
+        {"name": "SAT Prep", "price": 249, "suffix": "/mo"},
+        {"name": "Cleaning", "price": 799}]
+    # International numbers accepted and stored as digits with country code.
+    for raw, stored in [("+1 (512) 555-0199", "15125550199"),
+                        ("+44 20 7946 0958", "442079460958"),
+                        ("+91 98765 43210", "919876543210"),
+                        ("0061 2 5550 1234", "61255501234")]:
+        r = client.post(f"/api/businesses/{DENTAL}/leads", json={
+            "name": "Intl User", "phone": raw, "service": "Teeth Cleaning"})
+        assert r.status_code == 201, (raw, r.text)
+        leads = client.get(f"/api/businesses/{DENTAL}/leads", headers=login()).json()
+        assert any(l["phone"] == stored for l in leads), raw
+    # Same international number dedupes.
+    again = client.post(f"/api/businesses/{DENTAL}/leads", json={
+        "name": "Intl User", "phone": "+15125550199", "service": "Braces"}).json()
+    assert again["deduped"] is True
+
+
+def test_demo_businesses_are_international_usd():
+    biz = {b["slug"]: b for b in client.get("/api/businesses").json()}
+    assert biz[COACHING]["location"] == "Toronto, ON"
+    assert biz[SALON]["location"] == "Denver, CO"
+    assert biz[DENTAL]["location"] == "Austin, TX"
+    sat = next(s for s in biz[COACHING]["services"] if s["name"] == "SAT Prep")
+    assert sat["price"] == 249 and sat["suffix"] == "/mo"
+    html = client.get("/").text
+    assert "Bhopal" not in html and "₹" not in html
+    assert "$49" in html
