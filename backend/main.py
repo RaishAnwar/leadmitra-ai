@@ -695,7 +695,7 @@ GENERIC_WORDS = {"teeth", "hair", "class", "treatment", "styling", "foundation",
 HINDI_WORDS = {"kya", "hai", "hain", "chahiye", "kitna", "kitni", "kitne", "kab", "kahan",
                "mujhe", "karwana", "karwani", "batao", "milega", "milegi", "lagega",
                "hoga", "sakta", "sakti", "aap", "mera", "meri", "nahi", "aur", "bhi",
-               "karna", "dena", "do", "karo", "wala", "wali", "kaise", "kyu", "kyun",
+               "karna", "dena", "karo", "wala", "wali", "kaise", "kyu", "kyun",
                "dete", "deti", "hoga", "milegi", "chahiye"}
 
 

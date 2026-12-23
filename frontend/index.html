@@ -489,6 +489,11 @@ const BUSINESSES={
 let current="glowcare-dental", apiMode=null, token="", adminPass="", leadsCache=[], chatContext={}, detailId=null;
 const STATUSES=["New","Contacted","Follow-up","Qualified","Converted","Lost"];
 const biz=()=>BUSINESSES[current];
+function renderSwitcher(){
+  const el=document.getElementById("switcher");
+  el.innerHTML=Object.values(BUSINESSES).map(b=>
+   `<button type="button" class="${b.slug===current?"active":""}" onclick="switchBiz('${b.slug}')" aria-pressed="${b.slug===current}">${esc(b.category)}<small>${esc(b.name)}</small></button>`).join("");
+}
 function renderBiz(){
   const b=biz();
   bizAvatar.textContent=b.name[0];bizName.textContent=b.name;

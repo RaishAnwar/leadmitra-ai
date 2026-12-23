@@ -558,3 +558,16 @@ def test_demo_settings_auto_reset(monkeypatch):
     monkeypatch.setitem(main._demo_settings_changed, COACHING,
                         main.time.time() - 3601)
     assert client.get(f"/api/businesses/{COACHING}").json()["name"] == "Apex Coaching Academy"
+
+
+def test_english_fallback_replies_in_english():
+    r = client.post(f"/api/businesses/{COACHING}/chat",
+                    json={"message": "Do you sell laptops or repair phones?"}).json()
+    assert r["intent"] == "fallback"
+    assert r["reply"].startswith("I can help")
+
+
+def test_frontend_defines_render_switcher():
+    html = client.get("/").text
+    assert "function renderSwitcher()" in html
+    assert 'id="switcher"' in html
