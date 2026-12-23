@@ -162,7 +162,7 @@ footer{padding:36px 0;color:var(--muted);font-size:13.5px;border-top:1px solid v
 .roi-out dt{color:#a9c2bd}.roi-out dd{font-weight:700;text-align:right}
 .btn[disabled]{opacity:.55;cursor:wait}
 .preview{background:#fff;border:1px solid var(--line);border-radius:20px;padding:22px;box-shadow:0 14px 36px rgba(8,63,57,.08)}
-.preview table{width:100%;border-collapse:collapse;font-size:13.5px}.preview th,.preview td{text-align:left;padding:9px 8px;border-bottom:1px solid var(--line)}
+.preview .tablewrap{overflow-x:auto}.preview table{width:100%;min-width:560px;border-collapse:collapse;font-size:13.5px}.preview th,.preview td{text-align:left;padding:9px 8px;border-bottom:1px solid var(--line)}
 .pill{display:inline-block;padding:2px 9px;border-radius:999px;font-size:11px;font-weight:800}.pill.hot{background:#fde8e0;color:#9a3412}.pill.warm{background:#fef3c7;color:#92400e}.pill.cold{background:#e2e8f0;color:#475569}
 .note{font-size:12.5px;color:var(--muted);line-height:1.6}
 @media(max-width:900px){.wrap{padding:0 16px}.logo{font-size:20px}.nav .btn{padding:10px 16px}.steps{grid-template-columns:1fr 1fr}.setup-grid,.detail .cols{grid-template-columns:1fr}.hero{grid-template-columns:1fr;padding:36px 0 28px;gap:30px}h1{font-size:38px}h2{font-size:28px}.grid,.plans,.two,.roi{grid-template-columns:1fr}.stats{grid-template-columns:1fr 1fr}.dash{padding:22px}.nav nav{display:none}.proof{grid-template-columns:1fr;gap:10px}.proof b{min-height:0}.msgs{height:300px}.switcher button{font-size:12px;padding:9px 4px}.roi,.setup{padding:22px}section{padding:38px 0}}
@@ -262,12 +262,12 @@ footer{padding:36px 0;color:var(--muted);font-size:13.5px;border-top:1px solid v
     <p class="lead">A short walkthrough: the customer asks, the assistant answers from your approved list, callback details are captured, and the lead appears in your dashboard with a score and follow-up draft. Preview below uses fictional demo data.</p>
     <div class="preview" aria-label="Fictional dashboard preview">
       <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:12px"><b>GlowCare Dental Clinic — leads</b><span class="note">Fictional sample data</span></div>
-      <table><thead><tr><th>Lead</th><th>Service</th><th>Score</th><th>Status</th><th>Next step</th></tr></thead>
+      <div class="tablewrap"><table><thead><tr><th>Lead</th><th>Service</th><th>Score</th><th>Status</th><th>Next step</th></tr></thead>
       <tbody>
       <tr><td><b>James Miller</b><br><span class="note">+1 512 555 0102</span></td><td>Root Canal<br><span class="note">$649</span></td><td><span class="pill hot">HOT</span></td><td>New</td><td>Call first</td></tr>
       <tr><td><b>Sophia Nguyen</b><br><span class="note">+1 512 555 0103</span></td><td>Braces<br><span class="note">$2,499</span></td><td><span class="pill warm">WARM</span></td><td>New</td><td>Send payment-plan details</td></tr>
       <tr><td><b>Emily Carter</b><br><span class="note">+1 512 555 0101</span></td><td>Teeth Cleaning<br><span class="note">$129</span></td><td><span class="pill cold">COLD</span></td><td>Converted</td><td>Done</td></tr>
-      </tbody></table>
+      </tbody></table></div>
       <p class="note" style="margin-top:12px">Score is a simple rule based on service value and urgency words, not machine learning. Open the live dashboard below to try search, sorting, status updates and CSV export.</p>
     </div>
   </section>
@@ -309,7 +309,7 @@ footer{padding:36px 0;color:var(--muted);font-size:13.5px;border-top:1px solid v
             <option value="follow_up">Sort: follow-up date</option>
           </select>
         </div>
-        <div class="tablebox"><table><thead><tr><th>Lead</th><th>Service</th><th>Message</th><th>Score</th><th>Status</th><th>Follow-up</th><th>Contact</th></tr></thead>
+        <div class="tablebox"><div class="tablewrap"><table><thead><tr><th>Lead</th><th>Service</th><th>Message</th><th>Score</th><th>Status</th><th>Follow-up</th><th>Contact</th></tr></thead>
         <tbody id="leadRows"></tbody></table></div>
         <div class="detail hidden" id="leadDetail"></div>
         <div class="two">
