@@ -1,3 +1,8 @@
+> SUPERSEDED 2026-12-23: pricing and positioning in this file are the
+> old India-local plan. Current offer: free demo, $49 starter setup for
+> one website, larger scopes quoted, international + India clients.
+> See README.md and INTEGRATIONS.md.
+
 # LeadMitra AI — Sales Playbook
 
 ## Pricing rationale
