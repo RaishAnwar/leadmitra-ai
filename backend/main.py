@@ -23,6 +23,7 @@ import os
 import re
 import sqlite3
 import time
+import threading
 import urllib.request
 from collections import defaultdict, deque
 from datetime import datetime, timedelta, timezone
@@ -59,9 +60,47 @@ TOKEN_TTL = int(os.environ.get("TOKEN_TTL_SECONDS", "43200"))  # 12h
 RATE_CHAT = int(os.environ.get("LEADMITRA_RATE_CHAT", "30"))
 RATE_LEADS = int(os.environ.get("LEADMITRA_RATE_LEADS", "10"))
 RATE_LOGIN = int(os.environ.get("LEADMITRA_RATE_LOGIN", "10"))
-VERSION = "2.3.0"
+VERSION = "2.4.0"
 IST = ZoneInfo("UTC")  # neutral reporting timezone; name kept for compat
 STATUSES = ("New", "Contacted", "Follow-up", "Qualified", "Converted", "Lost")
+CURRENCIES = {"INR": "₹", "USD": "$", "GBP": "£", "EUR": "€", "CAD": "CA$", "AUD": "A$"}
+DATE_FORMATS = {"DMY": "%d %b %Y, %I:%M %p", "MDY": "%b %d, %Y, %I:%M %p",
+                "YMD": "%Y-%m-%d %H:%M"}
+
+
+def biz_currency(biz: dict) -> str:
+    code = str(biz.get("currency") or "USD").upper()
+    return code if code in CURRENCIES else "USD"
+
+
+def biz_tz(biz: dict) -> ZoneInfo:
+    try:
+        return ZoneInfo(str(biz.get("timezone") or "UTC"))
+    except Exception:
+        return ZoneInfo("UTC")
+
+
+def fmt_money(amount, currency: str = "USD", suffix: str = "") -> str:
+    code = currency if currency in CURRENCIES else "USD"
+    locale = "en-IN" if code == "INR" else "en-US"
+    # Python has no locale grouping switch without locale module state;
+    # en-IN grouping only differs above 1 lakh, acceptable to format
+    # Indian style manually for INR.
+    n = int(amount or 0)
+    if code == "INR":
+        s = str(abs(n))
+        if len(s) > 3:
+            head, tail = s[:-3], s[-3:]
+            parts = []
+            while len(head) > 2:
+                parts.insert(0, head[-2:]); head = head[:-2]
+            if head:
+                parts.insert(0, head)
+            s = ",".join(parts + [tail])
+        grouped = ("-" if n < 0 else "") + s
+    else:
+        grouped = f"{n:,}"
+    return f"{CURRENCIES[code]}{grouped}{suffix}"
 
 logging.basicConfig(level=os.environ.get("LEADMITRA_LOG_LEVEL", "INFO"),
                     format="%(asctime)s %(levelname)s %(name)s %(message)s")
@@ -83,8 +122,9 @@ app = FastAPI(title="LeadMitra AI", version=VERSION)
 # The embed widget runs on the customer's own website, so the public
 # chat/lead/business endpoints must accept cross-origin calls. Owner
 # endpoints still need a token; rate limits guard the public ones.
-app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["GET", "POST"],
-                   allow_headers=["Content-Type"])
+app.add_middleware(CORSMiddleware, allow_origins=["*"],
+                   allow_methods=["GET", "POST", "PATCH", "PUT"],
+                   allow_headers=["Content-Type", "Authorization", "X-Admin-Password"])
 
 
 class _Cursor:
@@ -187,6 +227,7 @@ def hash_password(password: str, salt: str) -> str:
 SEED_BUSINESSES = [
     {
         "slug": "glowcare-dental", "name": "GlowCare Dental Clinic", "category": "Dental Clinic",
+        "currency": "USD", "timezone": "America/Chicago", "date_format": "MDY",
         "timing": "Mon–Sat, 9 AM – 6 PM", "location": "Austin, TX",
         "services": "Teeth Cleaning $129|Root Canal $649|Braces $2,499|Teeth Whitening $299|Dental Implant $1,899",
         "leads": [
@@ -200,6 +241,7 @@ SEED_BUSINESSES = [
     },
     {
         "slug": "stylekart-salon", "name": "StyleKart Salon & Spa", "category": "Salon & Spa",
+        "currency": "USD", "timezone": "America/Denver", "date_format": "MDY",
         "timing": "Open daily, 10 AM – 8 PM", "location": "Denver, CO",
         "services": "Haircut & Styling $45|Hair Spa $85|Keratin Treatment $180|Bridal Makeup $250|Manicure & Pedicure $55",
         "leads": [
@@ -210,12 +252,24 @@ SEED_BUSINESSES = [
     },
     {
         "slug": "apex-coaching", "name": "Apex Coaching Academy", "category": "Tutoring & Coaching",
+        "currency": "USD", "timezone": "America/Toronto", "date_format": "DMY",
         "timing": "Mon–Sat, 8 AM – 8 PM", "location": "Toronto, ON",
         "services": "Grade 10 Maths $120/mo|SAT Prep $249/mo|Biology Tutoring $180/mo|English Speaking $99/mo|Grade 12 Physics $160/mo",
         "leads": [
             ("Ethan Moore", "14165550121", "SAT Prep", "Son is in grade 11, wants a trial class", "New", 1),
             ("Amelia Taylor", "14165550122", "English Speaking", "Wants to learn for a job interview", "Contacted", 3),
             ("Lucas Anderson", "14165550123", "Grade 10 Maths", "Preparing for final exams", "Converted", 6),
+        ],
+    },
+    {
+        "slug": "sharma-home-services", "name": "Sharma Home Services", "category": "Home Services",
+        "currency": "INR", "timezone": "Asia/Kolkata", "date_format": "DMY",
+        "timing": "Mon–Sun, 8 AM – 9 PM", "location": "Pune, India",
+        "services": "AC Service ₹999|Plumbing Visit ₹499|Deep Cleaning ₹2,999|Electrician Visit ₹399|Water Purifier Service ₹799",
+        "leads": [
+            ("Priya Sharma", "919876543210", "AC Service", "AC not cooling, need a visit this weekend", "New", 0),
+            ("Rahul Verma", "919812345678", "Plumbing Visit", "Kitchen tap is leaking", "Contacted", 1),
+            ("Ananya Iyer", "919900011122", "Deep Cleaning", "Before Diwali cleaning for a 3BHK", "Converted", 4),
         ],
     },
 ]
@@ -239,7 +293,7 @@ def parse_services(raw: str) -> list[dict]:
         part = part.strip()
         if not part:
             continue
-        m = re.match(r"^(.*?)\s*[₹$]\s*([\d,]+)(\s*/\s*mo(?:nth)?)?$", part)
+        m = re.match(r"^(.*?)\s*(?:₹|\$|£|€|CA\$|A\$|INR|USD|GBP|EUR|CAD|AUD)\s*([\d,]+)(\s*/\s*mo(?:nth)?)?$", part, re.I)
         if m:
             svc = {"name": m.group(1).strip(), "price": int(m.group(2).replace(",", ""))}
             if m.group(3):
@@ -321,6 +375,10 @@ def _migrate(conn: DB) -> None:
     columns are added (IF NOT EXISTS makes it a no-op when current).
     """
     if conn.is_pg:
+        for col, ddl in [("currency", "TEXT NOT NULL DEFAULT 'USD'"),
+                         ("timezone", "TEXT NOT NULL DEFAULT 'UTC'"),
+                         ("date_format", "TEXT NOT NULL DEFAULT 'DMY'")]:
+            conn.execute(f"ALTER TABLE businesses ADD COLUMN IF NOT EXISTS {col} {ddl}")
         for col, ddl in [("score_reasons", "TEXT NOT NULL DEFAULT '[]'"),
                          ("estimated_value", "INTEGER NOT NULL DEFAULT 0"),
                          ("follow_up_date", "TEXT"),
@@ -340,6 +398,12 @@ def _migrate(conn: DB) -> None:
                    score_label,source,created_at,updated_at FROM leads_old;
             DROP TABLE leads_old;
         """)
+    bcols = {r["name"] for r in conn.execute("PRAGMA table_info(businesses)")}
+    for col, ddl in [("currency", "TEXT NOT NULL DEFAULT 'USD'"),
+                     ("timezone", "TEXT NOT NULL DEFAULT 'UTC'"),
+                     ("date_format", "TEXT NOT NULL DEFAULT 'DMY'")]:
+        if col not in bcols:
+            conn.execute(f"ALTER TABLE businesses ADD COLUMN {col} {ddl}")
     cols = {r["name"] for r in conn.execute("PRAGMA table_info(leads)")}
     for col, ddl in [("score_reasons", "TEXT NOT NULL DEFAULT '[]'"),
                      ("estimated_value", "INTEGER NOT NULL DEFAULT 0"),
@@ -361,6 +425,9 @@ def init_db() -> None:
                 timing TEXT NOT NULL,
                 location TEXT NOT NULL,
                 services TEXT NOT NULL,
+                currency TEXT NOT NULL DEFAULT 'USD',
+                timezone TEXT NOT NULL DEFAULT 'UTC',
+                date_format TEXT NOT NULL DEFAULT 'DMY',
                 owner_password_hash TEXT NOT NULL,
                 created_at TEXT NOT NULL
             );
@@ -425,10 +492,12 @@ def init_db() -> None:
             verb = "INSERT INTO" if IS_PG else "INSERT OR IGNORE INTO"
             conflict = " ON CONFLICT (slug) DO NOTHING" if IS_PG else ""
             cur = conn.execute(
-                f"{verb} businesses(slug,name,category,timing,location,services,owner_password_hash,created_at)"
-                f" VALUES(?,?,?,?,?,?,?,?){conflict}",
+                f"{verb} businesses(slug,name,category,timing,location,services,currency,timezone,date_format,owner_password_hash,created_at)"
+                f" VALUES(?,?,?,?,?,?,?,?,?,?,?){conflict}",
                 (biz["slug"], biz["name"], biz["category"], biz["timing"], biz["location"],
-                 biz["services"], hash_password(DEMO_PASSWORD, biz["slug"]), now.isoformat()),
+                 biz["services"], biz.get("currency", "USD"), biz.get("timezone", "UTC"),
+                 biz.get("date_format", "DMY"),
+                 hash_password(DEMO_PASSWORD, biz["slug"]), now.isoformat()),
             )
             if cur.rowcount:
                 biz_id = cur.lastrowid
@@ -450,10 +519,11 @@ def init_db() -> None:
             # after a change, see get_business).
             for biz in SEED_BUSINESSES:
                 conn.execute(
-                    "UPDATE businesses SET name=?, category=?, timing=?, location=?, services=?"
-                    " WHERE slug=?",
+                    "UPDATE businesses SET name=?, category=?, timing=?, location=?, services=?,"
+                    " currency=?, timezone=?, date_format=? WHERE slug=?",
                     (biz["name"], biz["category"], biz["timing"], biz["location"],
-                     biz["services"], biz["slug"]))
+                     biz["services"], biz.get("currency", "USD"),
+                     biz.get("timezone", "UTC"), biz.get("date_format", "DMY"), biz["slug"]))
                 # Refresh only the known fictional legacy seed rows to the
                 # international samples; visitor/real leads are untouched.
                 row = conn.execute("SELECT id FROM businesses WHERE slug=?",
@@ -486,10 +556,11 @@ def get_business(slug: str) -> dict:
         if seed and changed and time.time() - changed > 3600:
             with db() as conn:
                 conn.execute(
-                    "UPDATE businesses SET name=?, category=?, timing=?, location=?, services=?"
-                    " WHERE slug=?",
+                    "UPDATE businesses SET name=?, category=?, timing=?, location=?, services=?,"
+                    " currency=?, timezone=?, date_format=? WHERE slug=?",
                     (seed["name"], seed["category"], seed["timing"], seed["location"],
-                     seed["services"], slug))
+                     seed["services"], seed.get("currency", "USD"),
+                     seed.get("timezone", "UTC"), seed.get("date_format", "DMY"), slug))
             _demo_settings_changed.pop(slug, None)
             log.info("Demo settings for %s auto-reset after 1h", slug)
     with db() as conn:
@@ -502,6 +573,8 @@ def get_business(slug: str) -> dict:
 def public_business(biz: dict) -> dict:
     return {"slug": biz["slug"], "name": biz["name"], "category": biz["category"],
             "timing": biz["timing"], "location": biz["location"],
+            "currency": biz_currency(biz), "timezone": str(biz.get("timezone") or "UTC"),
+            "date_format": biz.get("date_format") if biz.get("date_format") in DATE_FORMATS else "DMY",
             "services": parse_services(biz["services"])}
 
 
@@ -697,6 +770,41 @@ class SettingsIn(BaseModel):
     timing: str = Field(max_length=120)
     location: str = Field(max_length=160)
     services: str = Field(max_length=1000)
+    currency: str | None = Field(default=None, max_length=3)
+    timezone: str | None = Field(default=None, max_length=60)
+    date_format: str | None = Field(default=None, max_length=3)
+
+    @field_validator("currency")
+    @classmethod
+    def currency_ok(cls, v):
+        if v is None:
+            return v
+        v = v.strip().upper()
+        if v not in CURRENCIES:
+            raise ValueError("Currency must be one of INR, USD, GBP, EUR, CAD, AUD")
+        return v
+
+    @field_validator("timezone")
+    @classmethod
+    def timezone_ok(cls, v):
+        if v is None:
+            return v
+        v = v.strip()
+        try:
+            ZoneInfo(v)
+        except Exception:
+            raise ValueError("Enter a valid timezone, e.g. America/Chicago or Asia/Kolkata")
+        return v
+
+    @field_validator("date_format")
+    @classmethod
+    def date_format_ok(cls, v):
+        if v is None:
+            return v
+        v = v.strip().upper()
+        if v not in DATE_FORMATS:
+            raise ValueError("Date format must be DMY, MDY or YMD")
+        return v
 
 
 # ---------------------------------------------------------------- chat engine
@@ -729,6 +837,11 @@ SERVICE_ALIASES = {
     "biology tutoring": ["biology", "bio tutoring"],
     "english speaking": ["spoken english", "english speaking course", "speaking english"],
     "grade 12 physics": ["grade 12", "12th grade physics", "physics"],
+    "ac service": ["ac servicing", "air conditioner service", "ac repair", "ac not cooling"],
+    "plumbing visit": ["plumber", "plumbing", "tap leaking", "leak repair"],
+    "deep cleaning": ["home cleaning", "house cleaning", "full cleaning"],
+    "electrician visit": ["electrician", "wiring", "switch repair"],
+    "water purifier service": ["water purifier", "ro service", "purifier"],
 }
 # Words that appear in several service names and must never decide alone.
 GENERIC_WORDS = {"teeth", "hair", "class", "treatment", "styling", "foundation",
@@ -795,11 +908,11 @@ def match_services(message: str, services: list[dict]) -> list[tuple[dict, int]]
 
 
 def usd(n: int) -> str:
-    return "$" + f"{n:,}"
+    return fmt_money(n, "USD")
 
 
-def money(svc: dict) -> str:
-    return usd(svc["price"]) + svc.get("suffix", "")
+def money(svc: dict, biz: dict | None = None) -> str:
+    return fmt_money(svc["price"], biz_currency(biz or {}), svc.get("suffix", ""))
 
 
 def llm_fallback(biz: dict, message: str, hindi: bool) -> str | None:
@@ -808,7 +921,7 @@ def llm_fallback(biz: dict, message: str, hindi: bool) -> str | None:
     if not key:
         return None
     model = os.environ.get("GEMINI_MODEL", "gemini-1.5-flash")
-    services = ", ".join(f"{s['name']} {money(s)}" for s in parse_services(biz["services"]))
+    services = ", ".join(f"{s['name']} {money(s, biz)}" for s in parse_services(biz["services"]))
     prompt = (
         f"You are the friendly assistant for {biz['name']} ({biz['category']}) in {biz['location']}. "
         f"Timings: {biz['timing']}. Services: {services}. "
@@ -845,8 +958,12 @@ def chat_reply(biz: dict, message: str, context: dict | None = None) -> dict:
         return hi if hindi else en
 
     def out(reply: str, intent: str, ask_lead: bool = False, service: dict | None = None,
-            suggestions: list[str] | None = None) -> dict:
-        svc = service or last_service
+            suggestions: list[str] | None = None, keep_context: bool = False) -> dict:
+        # Only an explicitly matched/related service stays in context.
+        # Unrelated questions (timings, fallback, greeting...) clear the
+        # previous service so a later "how much?" cannot resurrect a
+        # stale enquiry the customer has moved on from.
+        svc = service or (last_service if keep_context else None)
         return {"reply": reply, "intent": intent, "ask_lead": ask_lead,
                 "service": service["name"] if service else None,
                 "suggestions": suggestions or [],
@@ -856,7 +973,7 @@ def chat_reply(biz: dict, message: str, context: dict | None = None) -> dict:
     def has(*phrases: str) -> bool:
         return any(_phrase_in(normalize(p), text) for p in phrases)
 
-    listing = ", ".join(f"{s['name']} {money(s)}" for s in services)
+    listing = ", ".join(f"{s['name']} {money(s, biz)}" for s in services)
     book_suggestions = [pick("I want to book", "Booking karni hai"),
                         pick("What are your timings?", "Timing kya hai?")]
 
@@ -887,7 +1004,7 @@ def chat_reply(biz: dict, message: str, context: dict | None = None) -> dict:
 
     if has("party makeup"):
         bridal = next((s for s in services if "bridal" in s["name"].lower()), None)
-        extra = (f" Bridal Makeup is {money(bridal)}." if bridal else "")
+        extra = (f" Bridal Makeup is {money(bridal, biz)}." if bridal else "")
         return out(pick(f"Party makeup isn't in our price list, so I won't quote it.{extra} "
                         "Share your number and our team will confirm.",
                         f"Party makeup hamari price list me nahi hai, isliye daam nahi bolungi.{extra} "
@@ -902,10 +1019,27 @@ def chat_reply(biz: dict, message: str, context: dict | None = None) -> dict:
     # service-price reply: "Can I pay for braces in installments?" is a payment
     # question, not a price question. Policies are never invented —
     # the team confirms on call. (Verified bug from external review.)
-    svc_note_en = (f"For {matched_svc['name']} ({money(matched_svc)}), "
+    svc_note_en = (f"For {matched_svc['name']} ({money(matched_svc, biz)}), "
                    if matched_svc else "")
-    svc_note_hi = (f"{matched_svc['name']} ({money(matched_svc)}) ke liye "
+    svc_note_hi = (f"{matched_svc['name']} ({money(matched_svc, biz)}) ke liye "
                    if matched_svc else "")
+    if has("guarantee", "guaranteed", "pakka result", "result ki guarantee"):
+        return out(pick(f"{svc_note_en}I can't guarantee a result or outcome from here, "
+                        "and I won't promise one. Share your number and our team will "
+                        "explain what they can and cannot commit to.",
+                        f"{svc_note_hi}result ki guarantee main yahan se nahi de sakti, "
+                        "aur vaada bhi nahi karungi. Number bhej dijiye, team saaf "
+                        "batayegi ki kya commit kar sakte hain."),
+                   "guarantee", ask_lead=True, service=matched_svc)
+    if has("is my appointment confirmed", "is my booking confirmed", "booking confirmed",
+           "appointment confirmed", "confirm ho gaya", "confirm hai kya"):
+        return out(pick("Not yet. This chat takes a callback request, it does not confirm "
+                        "a booking. Our team confirms the time on call. If you have not "
+                        "left your number yet, share it below.",
+                        "Abhi nahi. Ye chat callback request leti hai, booking confirm "
+                        "nahi karti. Team call par time confirm karegi. Agar number "
+                        "nahi diya hai to neeche bhej dijiye."),
+                   "booking_status", ask_lead=True, service=matched_svc)
     if has("refund", "money back", "paisa wapas", "paise wapas", "advance wapas"):
         return out(pick(f"{svc_note_en}refund terms are confirmed by our team — I can't "
                         "promise a refund policy that isn't confirmed here. Share your "
@@ -945,11 +1079,11 @@ def chat_reply(biz: dict, message: str, context: dict | None = None) -> dict:
     # Comparison / two services in one message: answer both, invent nothing
     if len(strong) >= 2:
         (a, _), (b, _) = strong[0], strong[1]
-        return out(pick(f"{a['name']} is {money(a)} and {b['name']} is {money(b)}. "
-                        f"Together that is {usd(a['price'] + b['price'])}. "
+        return out(pick(f"{a['name']} is {money(a, biz)} and {b['name']} is {money(b, biz)}. "
+                        f"Together that is {fmt_money(a['price'] + b['price'], biz_currency(biz))}. "
                         "Which one would you like to book?",
-                        f"{a['name']} {money(a)} hai aur {b['name']} {money(b)}. "
-                        f"Dono mila ke {usd(a['price'] + b['price'])} hoga. "
+                        f"{a['name']} {money(a, biz)} hai aur {b['name']} {money(b, biz)}. "
+                        f"Dono mila ke {fmt_money(a['price'] + b['price'], biz_currency(biz))} hoga. "
                         "Kaunsi booking karni hai?"),
                    "comparison", ask_lead=True, service=a)
 
@@ -957,18 +1091,18 @@ def chat_reply(biz: dict, message: str, context: dict | None = None) -> dict:
     if matches and matches[0][1] >= 60 and (len(matches) == 1 or matches[0][1] - matches[1][1] >= 15):
         svc = matches[0][0]
         if wants_book and not wants_price:
-            return out(pick(f"Sure, {svc['name']} ({money(svc)}). Share your name and phone "
+            return out(pick(f"Sure, {svc['name']} ({money(svc, biz)}). Share your name and phone "
                             "number below — our team will call to confirm the time. "
                             "I can't confirm a slot from here.",
-                            f"Bilkul, {svc['name']} ({money(svc)}). Neeche naam aur mobile number "
+                            f"Bilkul, {svc['name']} ({money(svc, biz)}). Neeche naam aur mobile number "
                             "bhej dijiye — team call karke time confirm karegi. "
                             "Slot main yahan se confirm nahi kar sakti."),
                        "booking", ask_lead=True, service=svc)
-        return out(pick(f"{svc['name']} is {money(svc)}. Would you like to book? "
+        return out(pick(f"{svc['name']} is {money(svc, biz)}. Would you like to book? "
                         "Share your name and phone number and our team will call you back.",
-                        f"{svc['name']} {money(svc)} hai. Booking karni hai? Naam aur mobile "
+                        f"{svc['name']} {money(svc, biz)} hai. Booking karni hai? Naam aur mobile "
                         "number bhej dijiye, team call kar legi.",
-                        f"{svc['name']} {money(svc)} है। बुकिंग करनी है? नाम और मोबाइल नंबर "
+                        f"{svc['name']} {money(svc, biz)} है। बुकिंग करनी है? नाम और मोबाइल नंबर "
                         "भेज दीजिए, टीम कॉल कर लेगी।"),
                    "service_price", ask_lead=True, service=svc, suggestions=book_suggestions)
 
@@ -1005,8 +1139,8 @@ def chat_reply(biz: dict, message: str, context: dict | None = None) -> dict:
                         "Naam aur number bhej dijiye — team call karke availability confirm karegi."),
                    "availability", ask_lead=True, service=last_service)
     if wants_price and last_service and len(tokens) <= 4:
-        return out(pick(f"{last_service['name']} is {money(last_service)}.",
-                        f"{last_service['name']} {money(last_service)} hai."),
+        return out(pick(f"{last_service['name']} is {money(last_service, biz)}.",
+                        f"{last_service['name']} {money(last_service, biz)} hai."),
                    "service_price", ask_lead=True, service=last_service)
 
     if has("home service", "ghar par", "ghar aa", "home visit"):
@@ -1164,6 +1298,40 @@ def _log_interaction(conn, lead_id: int, kind: str, detail: str) -> None:
                  (lead_id, kind, detail[:500], now_utc().isoformat()))
 
 
+def _send_webhook(payload: dict) -> None:
+    """Optional outbound webhook (n8n/Make/Zapier/Sheets/CRM via their
+    webhook triggers). Off unless LEADMITRA_WEBHOOK_URL is set. Signed
+    with HMAC-SHA256 when LEADMITRA_WEBHOOK_SECRET is set. Failures are
+    logged, never break lead capture."""
+    url = os.environ.get("LEADMITRA_WEBHOOK_URL", "").strip()
+    if not url:
+        return
+    body = json.dumps(payload).encode()
+    headers = {"Content-Type": "application/json", "X-LeadMitra-Event": payload["event"]}
+    secret = os.environ.get("LEADMITRA_WEBHOOK_SECRET", "")
+    if secret:
+        headers["X-LeadMitra-Signature"] = "sha256=" + hmac.new(
+            secret.encode(), body, hashlib.sha256).hexdigest()
+    try:
+        req = urllib.request.Request(url, data=body, headers=headers, method="POST")
+        with urllib.request.urlopen(req, timeout=4) as resp:
+            resp.read()
+    except Exception:
+        log.warning("Lead webhook delivery failed", exc_info=True)
+
+
+def _fire_webhook(biz: dict, result: dict, body: LeadIn) -> None:
+    if not os.environ.get("LEADMITRA_WEBHOOK_URL"):
+        return
+    payload = {"event": "lead.updated" if result.get("deduped") else "lead.created",
+               "business": biz["slug"], "lead_id": result.get("id"),
+               "name": body.name, "phone": body.phone, "service": body.service,
+               "message": body.message, "status": result.get("status"),
+               "score": result.get("score"), "score_label": result.get("score_label"),
+               "currency": biz_currency(biz)}
+    threading.Thread(target=_send_webhook, args=(payload,), daemon=True).start()
+
+
 def do_create_lead(biz: dict, body: LeadIn) -> dict:
     services = parse_services(biz["services"])
     # Snap the submitted service to the owner's exact name when possible,
@@ -1197,9 +1365,11 @@ def do_create_lead(biz: dict, body: LeadIn) -> dict:
                  json.dumps(reasons), estimated, now.isoformat(), existing["id"]))
             _log_interaction(conn, existing["id"], "repeat_enquiry",
                              f"{service_name}: {body.message.strip()}")
-            return {"id": existing["id"], "status": existing["status"], "score": score,
+            result = {"id": existing["id"], "status": existing["status"], "score": score,
                     "score_label": label, "score_reasons": reasons, "deduped": True,
                     "message": "We already have your enquiry — updated it. Our team will call you shortly."}
+            _fire_webhook(biz, result, body)
+            return result
         conn.execute("SAVEPOINT lead_insert")
         try:
             cur = conn.execute(
@@ -1224,15 +1394,20 @@ def do_create_lead(biz: dict, body: LeadIn) -> dict:
                 (body.name, service_name, now.isoformat(), winner["id"]))
             _log_interaction(conn, winner["id"], "repeat_enquiry",
                              f"{service_name}: {body.message.strip()}")
-            return {"id": winner["id"], "status": winner["status"], "score": score,
+            result = {"id": winner["id"], "status": winner["status"], "score": score,
                     "score_label": label, "score_reasons": reasons, "deduped": True,
                     "message": "We already have your enquiry — updated it. Our team will call you shortly."}
+            _fire_webhook(biz, result, body)
+            return result
         conn.execute("RELEASE SAVEPOINT lead_insert")
         lead_id = cur.lastrowid
         _log_interaction(conn, lead_id, "created", f"{service_name}: {body.message.strip()}")
-    return {"id": lead_id, "status": "New", "score": score, "score_label": label,
+    result = {"id": lead_id, "status": "New", "score": score, "score_label": label,
             "score_reasons": reasons, "deduped": False,
-            "message": "Lead saved. Our team will call you shortly."}
+            "message": "Callback request saved. This is not a confirmed booking — "
+                       "our team will call you to confirm."}
+    _fire_webhook(biz, result, body)
+    return result
 
 
 @app.post("/api/businesses/{slug}/leads", status_code=201)
@@ -1241,14 +1416,21 @@ def create_lead(slug: str, body: LeadIn, request: Request):
     return do_create_lead(get_business(slug), body)
 
 
-def lead_view(row: dict) -> dict:
+def lead_view(row: dict, biz: dict | None = None) -> dict:
     row = dict(row)
     try:
         row["score_reasons"] = json.loads(row.get("score_reasons") or "[]")
     except (ValueError, TypeError):
         row["score_reasons"] = []
-    row["created_at_ist"] = to_ist(row["created_at"]).strftime("%d %b %Y, %I:%M %p")
-    today_ist = now_utc().astimezone(IST).date()
+    tz = biz_tz(biz or {})
+    fmt = DATE_FORMATS.get((biz or {}).get("date_format"), DATE_FORMATS["DMY"])
+    dt = datetime.fromisoformat(row["created_at"])
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    row["created_at_display"] = dt.astimezone(tz).strftime(fmt)
+    row["created_at_ist"] = row["created_at_display"]  # legacy field name
+    row["timezone"] = str(tz)
+    today_ist = now_utc().astimezone(tz).date()
     row["follow_up_overdue"] = bool(
         row.get("follow_up_date") and row["status"] not in ("Converted", "Lost")
         and row["follow_up_date"] < today_ist.isoformat())
@@ -1282,7 +1464,7 @@ def list_leads(slug: str, authorization: str | None = Header(default=None),
     limit = max(1, min(limit, 500))
     offset = max(0, offset)
     with db() as conn:
-        return [lead_view(dict(r)) for r in conn.execute(
+        return [lead_view(dict(r), biz) for r in conn.execute(
             sql + f" ORDER BY {order} LIMIT ? OFFSET ?", (*args, limit, offset))]
 
 
@@ -1301,7 +1483,8 @@ def read_lead(lead_id: int, authorization: str | None = Header(default=None),
         history = [dict(r) for r in conn.execute(
             "SELECT kind, detail, created_at FROM lead_interactions WHERE lead_id=?"
             " ORDER BY id", (lead_id,))]
-    view = lead_view({k: row[k] for k in row.keys() if k != "owner_password_hash"})
+    view = lead_view({k: row[k] for k in row.keys() if k != "owner_password_hash"},
+                     get_business(row["slug"]))
     view["history"] = history
     return view
 
@@ -1338,7 +1521,8 @@ def update_lead(lead_id: int, body: LeadUpdateIn,
             _log_interaction(conn, lead_id, "updated",
                              ", ".join(f"{s.split('=')[0]} changed" for s in sets))
         updated = conn.execute("SELECT * FROM leads WHERE id=?", (lead_id,)).fetchone()
-    return lead_view(dict(updated))
+        slug = row["slug"]
+    return lead_view(dict(updated), get_business(slug))
 
 
 @app.patch("/api/leads/{lead_id}/status")
@@ -1360,14 +1544,18 @@ def do_stats(biz: dict) -> dict:
     total = len(rows)
     by_status = {s: sum(1 for r in rows if r["status"] == s) for s in STATUSES}
     by_temp = {t: sum(1 for r in rows if r["score_label"] == t) for t in ("hot", "warm", "cold")}
-    today_ist = now_utc().astimezone(IST).date()
+    tz = biz_tz(biz)
+    today_ist = now_utc().astimezone(tz).date()
 
     def value(r):
         # Frozen capture price first; current price only for old rows.
         return r["estimated_value"] or services.get(r["service"].lower(), 0)
 
     by_day, by_hour = [], defaultdict(int)
-    ist_dates = [to_ist(r["created_at"]) for r in rows]
+    def _local(iso):
+        dt = datetime.fromisoformat(iso)
+        return (dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)).astimezone(tz)
+    ist_dates = [_local(r["created_at"]) for r in rows]
     for dt in ist_dates:
         by_hour[dt.hour] += 1
     for i in range(6, -1, -1):
@@ -1404,7 +1592,7 @@ def do_stats(biz: dict) -> dict:
         "pipeline_value": sum(value(r) for r in rows if r["status"] in open_statuses),
         "lost_value": sum(value(r) for r in rows if r["status"] == "Lost"),
         "conversations": conversations,
-        "timezone": "UTC",
+        "timezone": str(tz), "currency": biz_currency(biz),
     }
 
 
@@ -1425,7 +1613,7 @@ def export_csv(slug: str, authorization: str | None = Header(default=None),
               "score_label", "estimated_value", "follow_up_date", "notes",
               "source", "created_at_ist"]
     with db() as conn:
-        rows = [lead_view(dict(r)) for r in conn.execute(
+        rows = [lead_view(dict(r), biz) for r in conn.execute(
             "SELECT * FROM leads WHERE business_id=? ORDER BY id DESC", (biz["id"],))]
     def csv_safe(value):
         # Spreadsheet formula injection: a lead named "=cmd|..." must
@@ -1451,9 +1639,13 @@ def update_settings(slug: str, body: SettingsIn,
     if not parse_services(body.services):
         raise HTTPException(status_code=422, detail="Add at least one service")
     with db() as conn:
-        conn.execute("UPDATE businesses SET name=?, timing=?, location=?, services=? WHERE id=?",
-                     (body.name.strip(), body.timing.strip(), body.location.strip(),
-                      body.services.strip(), biz["id"]))
+        conn.execute(
+            "UPDATE businesses SET name=?, timing=?, location=?, services=?,"
+            " currency=?, timezone=?, date_format=? WHERE id=?",
+            (body.name.strip(), body.timing.strip(), body.location.strip(),
+             body.services.strip(), body.currency or biz_currency(biz),
+             body.timezone or str(biz.get("timezone") or "UTC"),
+             body.date_format or biz.get("date_format") or "DMY", biz["id"]))
     if DEMO_MODE:
         _demo_settings_changed[slug] = time.time()
     return public_business(get_business(slug))

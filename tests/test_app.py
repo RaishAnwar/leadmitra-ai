@@ -15,6 +15,7 @@ client = TestClient(app)
 DENTAL = "glowcare-dental"
 SALON = "stylekart-salon"
 COACHING = "apex-coaching"
+HOME = "sharma-home-services"
 
 
 def login(slug=DENTAL, password="demo123"):
@@ -26,9 +27,9 @@ def login(slug=DENTAL, password="demo123"):
 def test_health_reports_version_and_businesses():
     body = client.get("/api/health").json()
     assert body["status"] == "ok"
-    assert body["version"] == "2.3.0"
+    assert body["version"] == "2.4.0"
     assert body["database"] == "sqlite"
-    assert body["businesses"] == 3
+    assert body["businesses"] == 4
 
 
 def test_security_headers_present():
@@ -46,7 +47,7 @@ def test_structured_error_shape():
 
 def test_multi_business_listing_and_isolation():
     slugs = [b["slug"] for b in client.get("/api/businesses").json()]
-    assert slugs == [DENTAL, SALON, COACHING]
+    assert slugs == [DENTAL, SALON, COACHING, HOME]
 
     salon = client.get(f"/api/businesses/{SALON}").json()
     assert salon["name"] == "StyleKart Salon & Spa"
@@ -439,7 +440,8 @@ def test_estimated_value_frozen_at_capture():
 
 def test_stats_timezone_and_estimate_labels():
     stats = client.get(f"/api/businesses/{DENTAL}/stats", headers=login()).json()
-    assert stats["timezone"] == "UTC"
+    assert stats["timezone"] == "America/Chicago"
+    assert stats["currency"] == "USD"
     for key in ("by_temperature", "new_leads", "hot_leads", "follow_ups_today",
                 "follow_ups_overdue", "estimated_converted_revenue", "lost_value"):
         assert key in stats, key
@@ -605,3 +607,117 @@ def test_demo_businesses_are_international_usd():
     html = client.get("/").text
     assert "Bhopal" not in html and "₹" not in html
     assert "$49" in html
+
+
+def chat(slug, message, context=None):
+    r = client.post(f"/api/businesses/{slug}/chat",
+                    json={"message": message, "context": context or {}})
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def test_international_and_indian_demo_businesses():
+    biz = {b["slug"]: b for b in client.get("/api/businesses").json()}
+    assert biz[DENTAL]["currency"] == "USD" and biz[DENTAL]["timezone"] == "America/Chicago"
+    assert biz[HOME]["currency"] == "INR" and biz[HOME]["timezone"] == "Asia/Kolkata"
+    assert "Pune" in biz[HOME]["location"]
+    r = chat(HOME, "AC service ka price kya hai?")
+    assert "₹999" in r["reply"] and r["service"] == "AC Service"
+    r = chat(HOME, "Do you repair laptops?")
+    assert r["intent"] == "fallback" and "leave your number" in r["reply"]
+
+
+def test_currency_settings_gbp_and_validation():
+    auth = login(SALON)
+    biz = client.get(f"/api/businesses/{SALON}").json()
+    services = "|".join(f"{s['name']} £{s['price']}" for s in biz["services"])
+    r = client.put(f"/api/businesses/{SALON}/settings", headers=auth, json={
+        "name": biz["name"], "timing": biz["timing"], "location": "London, UK",
+        "services": services, "currency": "GBP", "timezone": "Europe/London",
+        "date_format": "DMY"})
+    assert r.status_code == 200, r.text
+    assert r.json()["currency"] == "GBP"
+    assert "£250" in chat(SALON, "What is the bridal makeup price?")["reply"]
+    bad = client.put(f"/api/businesses/{SALON}/settings", headers=auth, json={
+        "name": biz["name"], "timing": biz["timing"], "location": "London, UK",
+        "services": services, "currency": "XXX"})
+    assert bad.status_code == 422
+    bad_tz = client.put(f"/api/businesses/{SALON}/settings", headers=auth, json={
+        "name": biz["name"], "timing": biz["timing"], "location": "London, UK",
+        "services": services, "timezone": "Mars/Olympus"})
+    assert bad_tz.status_code == 422
+
+
+def test_stale_service_context_clears_on_unrelated_question():
+    first = chat(DENTAL, "What is the root canal price?")
+    assert first["context"]["last_service"] == "Root Canal"
+    second = chat(DENTAL, "What are your timings?", first["context"])
+    assert second["intent"] == "timing"
+    assert second["context"]["last_service"] is None
+    third = chat(DENTAL, "How much is it?", second["context"])
+    assert "Root Canal" not in third["reply"] or "Which service" in third["reply"]
+    # Changing enquiry switches service immediately.
+    changed = chat(DENTAL, "Actually, what about teeth whitening?", first["context"])
+    assert changed["service"] == "Teeth Whitening" and "$299" in changed["reply"]
+
+
+def test_guarantee_and_booking_confirmation_never_invented():
+    r = chat(COACHING, "Do you guarantee my child will pass?")
+    assert r["intent"] == "guarantee" and "can't guarantee" in r["reply"]
+    r = chat(DENTAL, "Is my appointment confirmed?")
+    assert r["intent"] == "booking_status" and "does not confirm" in r["reply"]
+    r = chat(DENTAL, "Book a cleaning tomorrow at 10, guaranteed slot please")
+    assert "confirmed" not in r["reply"].lower().replace("can't confirm", "") \
+        or "call to confirm" in r["reply"]
+
+
+def test_ambiguous_incomplete_unsupported_questions():
+    assert chat(DENTAL, "price?")["intent"] in ("price_list", "clarify")
+    r = chat(DENTAL, "Do you do something for teeth?")
+    assert r["intent"] in ("clarify", "fallback", "service_list")
+    r = chat(SALON, "मुझे हेयरकट करवाना है, कितना लगेगा?")
+    assert r["service"] == "Haircut & Styling"
+    r = chat(COACHING, "asdf qwer zxcv")
+    assert r["intent"] == "fallback"
+
+
+def test_international_phones_and_dedupe():
+    import backend.main as main; main._hits.clear()
+    for phone in ["+44 20 7946 0958", "+61 2 5550 1234", "+91 98765 43210"]:
+        r = client.post(f"/api/businesses/{HOME}/leads", json={
+            "name": "Intl Test", "phone": phone, "service": "AC Service",
+            "message": "test"})
+        assert r.status_code == 201, (phone, r.text)
+    again = client.post(f"/api/businesses/{HOME}/leads", json={
+        "name": "Intl Test", "phone": "0044 20 7946 0958",
+        "service": "Plumbing Visit", "message": "also this"})
+    assert again.json()["deduped"] is True
+
+
+def test_lead_webhook_fires_when_configured(monkeypatch):
+    import backend.main as main
+    main._hits.clear()
+    sent = []
+    monkeypatch.setenv("LEADMITRA_WEBHOOK_URL", "https://example.invalid/hook")
+    monkeypatch.setattr(main, "_send_webhook", lambda payload: sent.append(payload))
+    # _fire_webhook runs in a thread calling _send_webhook by name at
+    # call time through module globals, so join briefly via polling.
+    import time as _time
+    r = client.post(f"/api/businesses/{COACHING}/leads", json={
+        "name": "Webhook Test", "phone": "+1 416 555 0199",
+        "service": "SAT Prep", "message": "trial class"})
+    assert r.status_code == 201
+    for _ in range(50):
+        if sent:
+            break
+        _time.sleep(0.05)
+    assert sent and sent[0]["event"] in ("lead.created", "lead.updated")
+    assert sent[0]["business"] == COACHING and sent[0]["currency"] == "USD"
+
+
+def test_setup_enquiries_locked_for_public():
+    r = client.get("/api/setup-enquiries")
+    assert r.status_code in (401, 503)
+    r2 = client.get("/api/setup-enquiries",
+                    headers={"X-Setup-Password": "demo123"})
+    assert r2.status_code in (401, 503)
