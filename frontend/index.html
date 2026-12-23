@@ -161,6 +161,10 @@ footer{padding:36px 0;color:var(--muted);font-size:13.5px;border-top:1px solid v
 .roi-out dl{display:grid;grid-template-columns:1fr auto;gap:7px 16px;font-size:13.5px;margin-top:14px}
 .roi-out dt{color:#a9c2bd}.roi-out dd{font-weight:700;text-align:right}
 .btn[disabled]{opacity:.55;cursor:wait}
+.preview{background:#fff;border:1px solid var(--line);border-radius:20px;padding:22px;box-shadow:0 14px 36px rgba(8,63,57,.08)}
+.preview table{width:100%;border-collapse:collapse;font-size:13.5px}.preview th,.preview td{text-align:left;padding:9px 8px;border-bottom:1px solid var(--line)}
+.pill{display:inline-block;padding:2px 9px;border-radius:999px;font-size:11px;font-weight:800}.pill.hot{background:#fde8e0;color:#9a3412}.pill.warm{background:#fef3c7;color:#92400e}.pill.cold{background:#e2e8f0;color:#475569}
+.note{font-size:12.5px;color:var(--muted);line-height:1.6}
 @media(max-width:900px){.wrap{padding:0 16px}.logo{font-size:20px}.nav .btn{padding:10px 16px}.steps{grid-template-columns:1fr 1fr}.setup-grid,.detail .cols{grid-template-columns:1fr}.hero{grid-template-columns:1fr;padding:36px 0 28px;gap:30px}h1{font-size:38px}h2{font-size:28px}.grid,.plans,.two,.roi{grid-template-columns:1fr}.stats{grid-template-columns:1fr 1fr}.dash{padding:22px}.nav nav{display:none}.proof{grid-template-columns:1fr;gap:10px}.proof b{min-height:0}.msgs{height:300px}.switcher button{font-size:12px;padding:9px 4px}.roi,.setup{padding:22px}section{padding:38px 0}}
 </style>
 </head>
@@ -177,7 +181,7 @@ footer{padding:36px 0;color:var(--muted);font-size:13.5px;border-top:1px solid v
       <div class="eyebrow">For clinics · salons · tutoring · consultancies · home services</div>
       <h1>Answer every enquiry, <em>even after hours.</em></h1>
       <p class="sub">The same thing happens to service businesses everywhere: an enquiry comes in at 9 PM, the reply goes out next morning, and the customer has already booked somewhere else. LeadMitra sits on your website, answers from <b>information you have approved</b>, captures callback details, and hands questions it cannot answer to your team.</p>
-      <div class="cta"><a class="btn gold" href="#demo">Try the live demo</a><a class="btn" href="#pricing">Starter setup $49</a><a class="btn ghost" href="#how">How it works</a></div>
+      <div class="cta"><a class="btn gold" href="#demo">Try the free demo</a><a class="btn ghost" href="#pricing">See pricing</a></div>
       <div class="try"><b>TRY THIS — 60 SECONDS</b>
         <ol>
           <li>Tap <b>"What are your prices?"</b> in the chat → reply with the approved price list</li>
@@ -190,11 +194,11 @@ footer{padding:36px 0;color:var(--muted);font-size:13.5px;border-top:1px solid v
         <div><b>Approved answers</b><small>prices and hours come from your settings, never invented</small></div>
         <div><b>Human handoff</b><small>unknown questions go to your team, not a guessed answer</small></div>
       </div>
-      <p class="demo-note">Demo data shown below is sample data for illustration. Switch the business on the right — the assistant, prices and dashboard all change.</p>
+      <p class="demo-note">The demo is free and uses fictional businesses, including examples from the US, Canada and India. Please use fictional contact details when testing. Switch the business to see prices, currency and dashboard change.</p>
     </div>
 
     <div id="demo">
-      <div class="demobar"><span>Live demo, fictional businesses — switch industry, chat, capture a lead</span><span>Dashboard password: <code>demo123</code></span></div>
+      <div class="demobar"><span>Free live demo, fictional businesses — use fictional details only</span><span>Dashboard password: <code>demo123</code></span></div>
       <div class="switcher" id="switcher"></div>
       <div class="chat">
         <div class="chat-head"><div class="avatar" id="bizAvatar">G</div>
@@ -208,7 +212,7 @@ footer{padding:36px 0;color:var(--muted);font-size:13.5px;border-top:1px solid v
           <label class="sr" for="lfService">Service</label><select id="lfService"></select>
           <input id="lfMsg" placeholder="Any message (optional)" maxlength="300">
           <button class="btn gold" type="submit">Request a callback</button>
-          <p style="grid-column:1/-1;font-size:11.5px;color:var(--muted)">By sending, you agree the business may call or text you about this enquiry. Your number is used only for this follow-up.</p>
+          <p style="grid-column:1/-1;font-size:11.5px;color:var(--muted)">This requests a callback, it does not confirm a booking. In this public demo, use a fictional name and number.</p>
         </form>
         <form class="chat-form" id="chatForm">
           <label class="sr" for="chatInput">Your message</label><input id="chatInput" placeholder="Ask about services, prices, timings…" maxlength="500" autocomplete="off">
@@ -220,8 +224,8 @@ footer{padding:36px 0;color:var(--muted);font-size:13.5px;border-top:1px solid v
 
   <section>
     <div class="eyebrow">Why owners pay for this</div>
-    <h2>One recovered enquiry can cover the setup</h2>
-    <p class="lead">One root canal is $649, one bridal booking $250, one month of SAT prep $249. Recover even one enquiry that would otherwise have gone unanswered and the starter setup has paid for itself.</p>
+    <h2>Try the demo, then decide</h2>
+    <p class="lead">A root canal enquiry is worth $649 in the demo price list, a bridal booking $250, a month of SAT prep $249. Whether LeadMitra pays for itself depends on your enquiry volume and ticket size, which is why the calculator below shows its assumptions.</p>
     <div class="grid">
       <div class="card"><h3>Answers only from your information</h3><p>Prices, hours and services come from your settings. If something is not in your approved information, the assistant says so and passes it to your team instead of guessing.</p></div>
       <div class="card"><h3>Serious customers surface first</h3><p>Every lead is scored hot, warm or cold. A patient in pain who needs an urgent appointment ranks above someone just checking prices, so you always know who to call first.</p></div>
@@ -241,15 +245,7 @@ footer{padding:36px 0;color:var(--muted);font-size:13.5px;border-top:1px solid v
 
 
   <section id="how">
-    <div class="eyebrow">The problem, plainly</div>
-    <h2>Enquiries arrive at night, replies go out next morning</h2>
-    <p class="lead">A patient asks about prices after the clinic closes. A bridal booking enquiry lands on Sunday night. A parent asks about tutoring fees. Reply late and the customer books elsewhere — and the owner never even learns how many customers were lost.</p>
-    <div class="grid">
-      <div class="card"><h3>Closed shop, open enquiries</h3><p>An enquiry that arrives after 9 PM gets answered the next day. By then, the customer has already booked with someone else.</p></div>
-      <div class="card"><h3>The same questions, every day</h3><p>"What is the price? What are your timings? Are you open on Sunday?" — half your staff's day goes into answering these.</p></div>
-      <div class="card"><h3>Follow-ups get forgotten</h3><p>Numbers on paper, buried in chat threads. Who was serious, who needed a call — there is no record.</p></div>
-    </div>
-    <div class="eyebrow" style="margin-top:44px">How it works</div>
+    <div class="eyebrow">How it works</div>
     <h2>Five steps, that is it</h2>
     <div class="steps">
       <div class="step"><b class="num">1</b><h3>The customer asks</h3><p>The chat opens on your website and answers the questions your team gets every day.</p></div>
@@ -257,6 +253,22 @@ footer{padding:36px 0;color:var(--muted);font-size:13.5px;border-top:1px solid v
       <div class="step"><b class="num">3</b><h3>You get the number</h3><p>An interested customer leaves their name and phone number, with the service they asked about.</p></div>
       <div class="step"><b class="num">4</b><h3>The lead lands in your dashboard</h3><p>Scored hot, warm or cold, so the most serious customer gets the first call.</p></div>
       <div class="step"><b class="num">5</b><h3>You follow up</h3><p>Call or text with a ready message draft. Update the status and watch the pipeline value.</p></div>
+    </div>
+  </section>
+
+  <section id="preview">
+    <div class="eyebrow">Dashboard preview</div>
+    <h2>What you see after an enquiry</h2>
+    <p class="lead">A short walkthrough: the customer asks, the assistant answers from your approved list, callback details are captured, and the lead appears in your dashboard with a score and follow-up draft. Preview below uses fictional demo data.</p>
+    <div class="preview" aria-label="Fictional dashboard preview">
+      <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:12px"><b>GlowCare Dental Clinic — leads</b><span class="note">Fictional sample data</span></div>
+      <table><thead><tr><th>Lead</th><th>Service</th><th>Score</th><th>Status</th><th>Next step</th></tr></thead>
+      <tbody>
+      <tr><td><b>James Miller</b><br><span class="note">+1 512 555 0102</span></td><td>Root Canal<br><span class="note">$649</span></td><td><span class="pill hot">HOT</span></td><td>New</td><td>Call first</td></tr>
+      <tr><td><b>Sophia Nguyen</b><br><span class="note">+1 512 555 0103</span></td><td>Braces<br><span class="note">$2,499</span></td><td><span class="pill warm">WARM</span></td><td>New</td><td>Send payment-plan details</td></tr>
+      <tr><td><b>Emily Carter</b><br><span class="note">+1 512 555 0101</span></td><td>Teeth Cleaning<br><span class="note">$129</span></td><td><span class="pill cold">COLD</span></td><td>Converted</td><td>Done</td></tr>
+      </tbody></table>
+      <p class="note" style="margin-top:12px">Score is a simple rule based on service value and urgency words, not machine learning. Open the live dashboard below to try search, sorting, status updates and CSV export.</p>
     </div>
   </section>
 
@@ -312,11 +324,14 @@ footer{padding:36px 0;color:var(--muted);font-size:13.5px;border-top:1px solid v
         <div class="two">
           <div class="panel">
             <h3>Business settings</h3>
-            <p>Edit and save — the chatbot uses these answers immediately. One service per line, format: <b>Name $price</b> (add /mo for monthly prices). In the public demo, changes auto-reset so the shared demo stays clean.</p>
+            <p>Edit and save — the chatbot uses these answers immediately. One service per line, format: <b>Name $price</b> with your currency symbol (add /mo for monthly prices). In the public demo, changes auto-reset so the shared demo stays clean.</p>
             <label>BUSINESS NAME</label><input id="setName">
             <label>TIMINGS</label><input id="setTiming">
             <label>LOCATION</label><input id="setLocation">
             <label>SERVICES &amp; PRICES</label><textarea id="setServices"></textarea>
+            <label>CURRENCY</label><select id="setCurrency"><option>USD</option><option>INR</option><option>GBP</option><option>EUR</option><option>CAD</option><option>AUD</option></select>
+            <label>TIMEZONE</label><input id="setTimezone" placeholder="America/Chicago">
+            <label>DATE FORMAT</label><select id="setDateFormat"><option value="DMY">Day Month Year</option><option value="MDY">Month Day, Year</option><option value="YMD">Year-Month-Day</option></select>
             <button class="btn gold" style="margin-top:16px" onclick="saveSettings()">Save settings</button>
             <span id="setSaved" style="margin-left:10px;color:#4ade80;font-weight:700"></span>
           </div>
@@ -341,7 +356,7 @@ footer{padding:36px 0;color:var(--muted);font-size:13.5px;border-top:1px solid v
   <section id="roi">
     <div class="eyebrow">ROI calculator</div>
     <h2>What are missed enquiries costing you?</h2>
-    <p class="lead">Put in your own numbers. This is the same calculation I walk owners through myself.</p>
+    <p class="lead">Edit every assumption. This is an estimate to help you judge fit, not a guarantee of revenue, conversions or recovered customers.</p>
     <div class="roi">
       <div>
         <label>Enquiries you get per month <output id="oEnq">120</output></label>
@@ -360,7 +375,7 @@ footer{padding:36px 0;color:var(--muted);font-size:13.5px;border-top:1px solid v
         <input type="range" id="rPlan" min="49" max="499" step="10" value="49" oninput="calcRoi()">
       </div>
       <div class="roi-out">
-        <small>ESTIMATED NET BENEFIT / MONTH</small>
+        <small>ESTIMATED NET BENEFIT / MONTH — NOT A GUARANTEE</small>
         <b id="roiAmt">$0</b>
         <p id="roiText"></p>
         <dl id="roiDetail"></dl>
@@ -372,10 +387,10 @@ footer{padding:36px 0;color:var(--muted);font-size:13.5px;border-top:1px solid v
   <section id="pricing">
     <div class="eyebrow">Pricing</div>
     <h2>Start small, scope the rest honestly</h2>
-    <p class="lead">Setup is manual and scoped with you first: your approved questions and prices, where leads should go, and who handles questions the assistant cannot answer. No invented subscription tiers.</p>
+    <p class="lead">The demo on this page is free. Implementation is paid: starter setup is $49 for one website, scoped with you first. Hosting, maintenance and any third-party tool costs are separate and agreed before work starts, so there are no surprise charges.</p>
     <div class="plans">
-      <div class="plan pop"><span class="tag">STARTER</span><h3>Starter setup</h3><div class="amt">$49</div><div class="per">one website · scoped setup</div>
-        <ul><li>Chat assistant with your approved answers</li><li>Callback detail capture</li><li>Human handoff for unknown questions</li><li>Owner dashboard, scoring &amp; dedupe</li><li>CSV export</li></ul>
+      <div class="plan pop"><span class="tag">STARTER</span><h3>Starter setup</h3><div class="amt">$49</div><div class="per">one-time setup · one website</div>
+        <ul><li>Chat assistant with your approved answers</li><li>Callback detail capture (not confirmed bookings)</li><li>Human handoff for unknown questions</li><li>Owner dashboard, scoring &amp; dedupe</li><li>Embed snippet and CSV export</li><li>Hosting/maintenance quoted separately if needed</li></ul>
         <a class="btn gold" href="#setup" onclick="pickPlan('Starter setup $49')">Request setup</a></div>
       <div class="plan"><h3>Growth</h3><div class="amt">Scoped quote</div><div class="per">priced after discovery</div>
         <ul><li>Everything in Starter</li><li>Analytics &amp; revenue pipeline</li><li>Settings editor (live prices)</li><li>Embed widget for your website</li><li>Extra integrations quoted separately</li></ul>
@@ -431,8 +446,12 @@ footer{padding:36px 0;color:var(--muted);font-size:13.5px;border-top:1px solid v
         <p>You get one small snippet to paste into your website. The dashboard's "Add to your website" panel has the ready code and a test page. No website yet? A shareable link works too — I will walk you through it during setup.</p></details>
       <details><summary>Does it auto-reply on WhatsApp?</summary>
         <p>Honestly, not yet. Today follow-up is call or text with a ready message draft, including a one-tap WhatsApp option: the message is drafted for you, and you send it. Auto-replies need the WhatsApp Business API, which is future work. I will not sell you something that does not exist.</p></details>
-      <details><summary>How do I pay? Does the trial need a card?</summary>
-        <p>The starter setup is $49 for one website. Onboarding is manual at this stage, so scope and payment are agreed directly with me before work starts. Larger setups are quoted after discovery.</p></details>
+      <details><summary>Is setup free?</summary>
+        <p>The demo is free. Implementation is paid: starter setup is $49 for one website. Hosting, maintenance and third-party costs, if any, are separate and agreed in writing before work starts.</p></details>
+      <details><summary>Which integrations work today?</summary>
+        <p>Working today: the embeddable website widget, CSV export, manual call/text follow-up drafts with a one-tap WhatsApp link you send yourself, and an optional signed webhook on new leads that can feed tools such as n8n, Make or Zapier. Direct Google Sheets, email and CRM sync are scoped per client after discovery, not claimed as built-in.</p></details>
+      <details><summary>What data is stored?</summary>
+        <p>For a real setup: the business information you approve, enquiries customers submit (name, phone, service, message), conversation logs and lead status. Data is kept per business behind its own login and is not sold. You can ask for export or deletion. In this public demo, businesses and leads are fictional, so please only enter fictional details.</p></details>
       <details><summary>Can another business see my data?</summary>
         <p>No. Every business has its own leads, settings and dashboard behind its own login. There is an automated test that verifies this isolation.</p></details>
     </div>
@@ -440,9 +459,9 @@ footer{padding:36px 0;color:var(--muted);font-size:13.5px;border-top:1px solid v
 
   <section>
     <div class="finalcta">
-      <h2>One recovered enquiry can cover the setup</h2>
-      <p>The demo above is live — try it yourself. If you like it, request a free setup and I will call you myself.</p>
-      <a class="btn gold" href="#setup">Request free setup</a>
+      <h2>Built for enquiries you cannot answer instantly</h2>
+      <p>The demo above is free to try. If it fits your business, request the $49 starter setup and I will scope it with you first.</p>
+      <a class="btn gold" href="#setup">Request starter setup</a>
       <a class="btn ghost" href="#demo" style="color:#fff;border-color:#fff;margin-left:10px">Try the live demo</a>
     </div>
   </section>
@@ -460,12 +479,14 @@ footer{padding:36px 0;color:var(--muted);font-size:13.5px;border-top:1px solid v
 
 <script>
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const inr=n=>"$"+Number(n||0).toLocaleString("en-US");
+const CUR={USD:"$",INR:"₹",GBP:"£",EUR:"€",CAD:"CA$",AUD:"A$"};
+const moneyFmt=(n,b)=>{const c=(b&&b.currency)||"USD";return (CUR[c]||"$")+Number(n||0).toLocaleString(c==="INR"?"en-IN":"en-US")};
+const inr=n=>moneyFmt(n,typeof biz==="function"?biz():null);
 const today=()=>new Date().toISOString().slice(0,10);
 const daysAgo=n=>{const d=new Date();d.setDate(d.getDate()-n);return d.toISOString().slice(0,10)};
 
 const BUSINESSES={
-"glowcare-dental":{slug:"glowcare-dental",name:"GlowCare Dental Clinic",category:"Dental Clinic",timing:"Mon–Sat, 9 AM – 6 PM",location:"Austin, TX",
+"glowcare-dental":{slug:"glowcare-dental",currency:"USD",timezone:"America/Chicago",date_format:"MDY",name:"GlowCare Dental Clinic",category:"Dental Clinic",timing:"Mon–Sat, 9 AM – 6 PM",location:"Austin, TX",
  services:[["Teeth Cleaning",129],["Root Canal",649],["Braces",2499],["Teeth Whitening",299],["Dental Implant",1899]],
  chips:["What are your prices?","How much is a root canal?","What are your hours?","I want to book an appointment"],
  seed:[["Emily Carter","15125550101","Teeth Cleaning","Needs a weekend slot","Converted",0],["James Miller","15125550102","Root Canal","In pain, urgent","Contacted",1],
@@ -473,17 +494,23 @@ const BUSINESSES={
  ["Ava Thompson","15125550105","Teeth Cleaning","","Converted",5],["Noah Williams","15125550106","Dental Implant","Please confirm the price","Contacted",6],
  ["Ethan Brooks","15125550107","Root Canal","Can I come tomorrow morning? The pain kept me up all night","New",0],
  ["Mia Garcia","15125550108","Teeth Cleaning","Daughter's wedding next week, wanted a cleaning","Lost",4]]},
-"stylekart-salon":{slug:"stylekart-salon",name:"StyleKart Salon & Spa",category:"Salon & Spa",timing:"Open daily, 10 AM – 8 PM",location:"Denver, CO",
+"stylekart-salon":{slug:"stylekart-salon",currency:"USD",timezone:"America/Denver",date_format:"MDY",name:"StyleKart Salon & Spa",category:"Salon & Spa",timing:"Open daily, 10 AM – 8 PM",location:"Denver, CO",
  services:[["Haircut & Styling",45],["Hair Spa",85],["Keratin Treatment",180],["Bridal Makeup",250],["Manicure & Pedicure",55]],
  chips:["What is the bridal makeup price?","What are your prices?","Is a slot available tomorrow?","I want to book a hair spa"],
  seed:[["Olivia Brown","13035550111","Bridal Makeup","Wedding in December, wants a trial","New",0],["Mia Davis","13035550112","Keratin Treatment","Hair is very frizzy","Contacted",2],
  ["Charlotte Wilson","13035550113","Hair Spa","","Converted",4],["Harper Lee","13035550114","Haircut & Styling","Is Sunday crowded? Can I book a time in advance?","New",1]]},
-"apex-coaching":{slug:"apex-coaching",name:"Apex Coaching Academy",category:"Tutoring & Coaching",timing:"Mon–Sat, 8 AM – 8 PM",location:"Toronto, ON",
+"apex-coaching":{slug:"apex-coaching",currency:"USD",timezone:"America/Toronto",date_format:"DMY",name:"Apex Coaching Academy",category:"Tutoring & Coaching",timing:"Mon–Sat, 8 AM – 8 PM",location:"Toronto, ON",
  services:[["Grade 10 Maths",120,"/mo"],["SAT Prep",249,"/mo"],["Biology Tutoring",180,"/mo"],["English Speaking",99,"/mo"],["Grade 12 Physics",160,"/mo"]],
  chips:["What is the SAT Prep fee?","Can I get a trial class?","What are class timings?","I want the English Speaking course"],
  seed:[["Ethan Moore","14165550121","SAT Prep","Son is in grade 11, wants a trial class","New",1],["Amelia Taylor","14165550122","English Speaking","Wants to learn for a job interview","Contacted",3],
  ["Lucas Anderson","14165550123","Grade 10 Maths","Preparing for final exams","Converted",6],["Benjamin Clark","14165550124","Biology Tutoring","Can the fee be paid monthly?","New",0],
- ["Ella Walker","14165550125","Grade 12 Physics","","Contacted",5]]}
+ ["Ella Walker","14165550125","Grade 12 Physics","","Contacted",5]]},
+"sharma-home-services":{slug:"sharma-home-services",currency:"INR",timezone:"Asia/Kolkata",date_format:"DMY",name:"Sharma Home Services",category:"Home Services",timing:"Mon–Sun, 8 AM – 9 PM",location:"Pune, India",
+ services:[["AC Service",999],["Plumbing Visit",499],["Deep Cleaning",2999],["Electrician Visit",399],["Water Purifier Service",799]],
+ chips:["AC service ka price kya hai?","What are your prices?","I need a plumber","Deep cleaning kitne ki hai?"],
+ seed:[["Priya Sharma","919876543210","AC Service","AC not cooling, need a visit this weekend","New",0],
+ ["Rahul Verma","919812345678","Plumbing Visit","Kitchen tap is leaking","Contacted",1],
+ ["Ananya Iyer","919900011122","Deep Cleaning","Before Diwali cleaning for a 3BHK","Converted",4]]}
 }
 
 let current="glowcare-dental", apiMode=null, token="", adminPass="", leadsCache=[], chatContext={}, detailId=null;
@@ -507,7 +534,8 @@ function renderBiz(){
   lfService.innerHTML=b.services.map(([n])=>`<option>${esc(n)}</option>`).join("")+"<option>General Enquiry</option>";
   embedCode.textContent=`<script src="${location.origin}/widget.js" data-business="${b.slug}"><\/script>`;
   setName.value=b.name;setTiming.value=b.timing;setLocation.value=b.location;
-  setServices.value=b.services.map(([n,p,sfx])=>`${n} $${p.toLocaleString("en-US")}${sfx||""}`).join("\n");
+  setServices.value=b.services.map(([n,p,sfx])=>`${n} ${CUR[b.currency]||"$"}${p.toLocaleString(b.currency==="INR"?"en-IN":"en-US")}${sfx||""}`).join("\n");
+  setCurrency.value=b.currency||"USD";setTimezone.value=b.timezone||"UTC";setDateFormat.value=b.date_format||"DMY";
   renderSwitcher();
 }
 function switchBiz(slug){
@@ -535,10 +563,12 @@ function preselectService(service){
 }
 async function sendChat(text){
   addMsg(text,"me");let out;
+  const sendBtn=document.querySelector("#chatForm button");sendBtn.disabled=true;sendBtn.textContent="Sending…";
   try{const r=await fetch(`/api/businesses/${current}/chat`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({message:text,context:chatContext})});
     if(!r.ok)throw 0;out=await r.json();apiMode=true}
-  catch(e){apiMode=false;
-    addMsg("Sorry, I could not connect to the assistant just now. Please try again in a minute.","bot");return}
+  catch(e){apiMode=false;sendBtn.disabled=false;sendBtn.textContent="Send";
+    addMsg("Sorry, I could not connect to the assistant just now. The server may be waking up. Please try again in a minute.","bot");return}
+  sendBtn.disabled=false;sendBtn.textContent="Send";
   chatContext=out.context||{};
   setTimeout(()=>{addMsg(out.reply,"bot");showSuggestions(out.suggestions);
     if(out.ask_lead){preselectService(out.service);
@@ -563,7 +593,7 @@ document.getElementById("leadForm").onsubmit=async e=>{
   catch(err){apiMode=false;
     addMsg("That did not save — connection problem. Your request was NOT recorded, please try again in a minute.","bot");return}
   document.getElementById("leadForm").classList.remove("show");
-  addMsg(`Thank you, ${lead.name.split(" ")[0]}! Your ${lead.service} request is saved${note}. Our team will call ${lead.phone} shortly.`,"bot");
+  addMsg(`Thank you, ${lead.name.split(" ")[0]}! Your ${lead.service} callback request is saved${note}. This is not a confirmed booking. Our team will call ${lead.phone} to confirm.`,"bot");
   e.target.reset();
   if(adminPass||token)loadDashboard();
 };
@@ -800,13 +830,14 @@ function download(blob,name){const a=document.createElement("a");
 /* ---------- settings + embed ---------- */
 async function saveSettings(){
   const services=setServices.value.split("\n").map(line=>{
-    const m=line.trim().match(/^(.*?)\s*[$]\s*([\d,]+)(\s*\/\s*mo(?:nth)?)?$/);
+    const m=line.trim().match(/^(.*?)\s*(?:₹|\$|£|€|CA\$|A\$)\s*([\d,]+)(\s*\/\s*mo(?:nth)?)?$/);
     return m?[m[1].trim(),parseInt(m[2].replace(/,/g,"")),m[3]?"/mo":""]:null}).filter(Boolean);
   if(!services.length){setSaved.textContent="Add at least one service";return}
   if(!token){setSaved.textContent="Please log in again";return}
   const payload={name:setName.value.trim()||biz().name,timing:setTiming.value.trim(),
     location:setLocation.value.trim(),
-    services:services.map(([n,p,sfx])=>`${n} $${p.toLocaleString("en-US")}${sfx||""}`).join("|")};
+    services:services.map(([n,p,sfx])=>`${n} ${CUR[setCurrency.value]||"$"}${p.toLocaleString(setCurrency.value==="INR"?"en-IN":"en-US")}${sfx||""}`).join("|"),
+    currency:setCurrency.value,timezone:setTimezone.value.trim()||"UTC",date_format:setDateFormat.value};
   try{
     const r=await fetch(`/api/businesses/${current}/settings`,{method:"PUT",
       headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},
@@ -814,6 +845,7 @@ async function saveSettings(){
     if(!r.ok){setSaved.textContent="Did not save — please try again";return}
     const saved=await r.json();
     Object.assign(biz(),{name:saved.name,timing:saved.timing,location:saved.location,
+      currency:saved.currency,timezone:saved.timezone,date_format:saved.date_format,
       services:saved.services.map(x=>[x.name,x.price,x.suffix||""])});
   }catch(e){setSaved.textContent="Did not save — connection problem";return}
   renderBiz();renderStats();
@@ -828,28 +860,28 @@ async function copyEmbed(){
 }
 
 /* ---------- ROI ---------- */
-function calcRoi(){
+function calcRoi(){const usdFmt=n=>"$"+Number(n||0).toLocaleString("en-US");
   const enq=+rEnq.value,ticket=+rTicket.value,lost=+rLost.value,rec=+rRec.value,
         conv=+rConv.value,margin=+rMargin.value,plan=+rPlan.value;
-  oEnq.textContent=enq;oTicket.textContent=inr(ticket);oLost.textContent=lost+"%";
+  oEnq.textContent=enq;oTicket.textContent="$"+ticket.toLocaleString("en-US");oLost.textContent=lost+"%";
   oRec.textContent=rec+"%";oConv.textContent=conv+"%";oMargin.textContent=margin+"%";
-  oPlan.textContent=inr(plan);
+  oPlan.textContent="$"+plan.toLocaleString("en-US");
   const missed=enq*lost/100,recovered=missed*rec/100,customers=recovered*conv/100,
         revenue=customers*ticket,profit=revenue*margin/100,net=profit-plan,
         roi=plan>0?Math.round(100*net/plan):0,
         breakEven=(ticket*margin/100)>0?Math.ceil(plan/(ticket*margin/100)):0;
-  roiAmt.textContent=(net<0?"−":"")+inr(Math.abs(Math.round(net)));
+  roiAmt.textContent=(net<0?"−":"")+usdFmt(Math.abs(Math.round(net)));
   roiText.textContent=net>=0
-    ?`About ${customers.toFixed(1)} extra customers a month — the ${inr(plan)} setup pays for itself with ${breakEven} extra customer${breakEven===1?"":"s"}.`
-    :`On these assumptions the setup does not pay for itself — you would be ${inr(Math.abs(Math.round(net)))} short. You would need more enquiries, or a smaller scope would suit you better.`;
+    ?`About ${customers.toFixed(1)} extra customers a month — the ${usdFmt(plan)} setup pays for itself with ${breakEven} extra customer${breakEven===1?"":"s"}.`
+    :`On these assumptions the setup does not pay for itself — you would be ${usdFmt(Math.abs(Math.round(net)))} short. You would need more enquiries, or a smaller scope would suit you better.`;
   roiDetail.innerHTML=[
     ["Enquiries missed today",Math.round(missed)+" / month"],
     ["Recoverable with instant reply",recovered.toFixed(1)+" / month"],
     ["Extra customers (estimate)",customers.toFixed(1)+" / month"],
-    ["Extra revenue (estimate)",inr(Math.round(revenue))],
-    ["Extra gross profit at "+margin+"% margin",inr(Math.round(profit))],
-    ["Setup cost compared","−"+inr(plan)],
-    ["Net monthly benefit (estimate)",(net<0?"−":"")+inr(Math.abs(Math.round(net)))],
+    ["Extra revenue (estimate)",usdFmt(Math.round(revenue))],
+    ["Extra gross profit at "+margin+"% margin",usdFmt(Math.round(profit))],
+    ["Setup cost compared","−"+usdFmt(plan)],
+    ["Net monthly benefit (estimate)",(net<0?"−":"")+usdFmt(Math.abs(Math.round(net)))],
     ["Return on setup cost",roi+"%"],
     ["Break-even",breakEven+" extra customer"+(breakEven===1?"":"s")+" / month"]]
     .map(([k,v])=>`<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("");

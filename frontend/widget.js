@@ -155,7 +155,7 @@
       leadForm.classList.remove("show");
       leadForm.reset();
       addMsg("Thank you, " + lead.name.split(" ")[0] + "! Your " + lead.service +
-             " request is saved. Our team will call " + lead.phone + " shortly.", "bot");
+             " callback request is saved. This is not a confirmed booking. Our team will call " + lead.phone + " to confirm.", "bot");
     }).catch(function () {
       addMsg("That did not save — please check your connection and try once more.", "bot");
     });

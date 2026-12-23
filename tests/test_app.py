@@ -605,7 +605,7 @@ def test_demo_businesses_are_international_usd():
     sat = next(s for s in biz[COACHING]["services"] if s["name"] == "SAT Prep")
     assert sat["price"] == 249 and sat["suffix"] == "/mo"
     html = client.get("/").text
-    assert "Bhopal" not in html and "₹" not in html
+    assert "Bhopal" not in html and "Pune, India" in html  # Indian example is intentional
     assert "$49" in html
 
 
